@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<g transform="rotate(-8 50 50)">
+<path fill="none" stroke="#d2ff3e" stroke-width="5" d="M6 44A45 45 0 1 1 9 69"/>
+<g transform="skewX(-13)" fill="#fff" fill-rule="evenodd"><path d="M19 32H55Q68 32 64 44Q63 49 57 51Q64 54 61 62Q59 70 48 70H19L23 61H47Q53 61 52 55H29L32 47H49Q55 47 54 41H15Z"/><path fill="#d2ff3e" d="M58 70L76 32H87L102 70H90L88 64H73L77 55H85L81 44L69 70Z"/></g></g></svg>

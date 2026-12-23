@@ -1,0 +1,26 @@
+{
+  "name": "ba-sports",
+  "version": "1.14.0",
+  "description": "BA Sports Cricket 26 • Offline 3D cricket and private two-player rooms",
+  "main": "server.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test tests/*.js",
+    "build": "node build.js",
+    "start": "node server.js"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "lucide": "^1.95.0",
+    "prettier": "^3.10.3",
+    "three": "^0.170.0",
+    "ws": "^8.23.4"
+  },
+  "private": true
+}
