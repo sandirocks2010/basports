@@ -250,6 +250,8 @@ test("Ganguly wave uses the scorer even after strike rotation", () => {
 import {
   isSalute,
   isBumrahWicket,
+  bowlerCelebration,
+  wicketAnimation,
   celebration,
   celebrations,
   resultCue,
@@ -441,4 +443,60 @@ test("Only wickets credited to Bumrah use his celebration, including over-ending
     g.bw = 8;
     assert.equal(isBumrahWicket(g), false);
   }
+});
+
+test("The default pump follows wicket credit, with signature priority even at match point", () => {
+  assert.equal(bowlerCelebration({ role: "BWL", jersey: "NEW" }), "pump");
+  assert.equal(bowlerCelebration({ role: "BAT", jersey: "KOHLI" }), null);
+  for (const id of [7, 8, 9, 10, 11])
+    for (const out of [
+      "Caught",
+      "Bowled",
+      "Stumped",
+      "LBW",
+      "Hit wicket",
+      "Run out",
+      "",
+    ]) {
+      const g = start({ overs: 1, venue: 0, level: 1 }, [
+        squad(0),
+        squad(1, [
+          0,
+          1,
+          2,
+          3,
+          4,
+          id,
+          ...[7, 8, 9].filter((k) => k !== id).slice(0, 2),
+        ]),
+      ]);
+      g.bw = id;
+      g.balls = 5;
+      g.target = 10;
+      g.d = { pace: 125 };
+      g.res = {
+        out,
+        r: 0,
+        total: 0,
+        legal: true,
+        extra: "",
+        hit: out === "Caught",
+        whoBat: g.on,
+        whoOff: g.off,
+      };
+      assert.equal(wicketAnimation(g), null);
+      settle(g, 1000);
+      assert.equal(celebration(g), celebrations.MATCH_WIN_CELEBRATION);
+      assert.equal(
+        wicketAnimation(g),
+        g.fig[id].w ? (id === 7 ? "bumrah" : "pump") : null,
+      );
+      if (out) {
+        assert.equal(resultCue(g), "wicket");
+        tick(g, 1000 + celebrationMs - 1);
+        assert.equal(g.phase, "result");
+        tick(g, 1000 + celebrationMs + 1);
+        assert.equal(wicketAnimation(g), null);
+      }
+    }
 });

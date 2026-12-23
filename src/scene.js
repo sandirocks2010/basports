@@ -7,6 +7,7 @@ import {
 import { venue, fans, texture } from "./stadium.js";
 import { fieldPlay, fieldBall, keeperPose, smooth } from "./fielding.js";
 import { movement, runUpMs } from "./bowling.js";
+import { fistPump, pumpCamera } from "./wicket.js";
 import { bumrahWicket } from "./bumrah.js";
 import { bumrahHead, bumrahTexture } from "./bumrah-head.js";
 import { deliveryPose, inHand, studioRun } from "./delivery.js";
@@ -24,7 +25,7 @@ import {
   isDhoni,
   isSalute,
   isJerseyWave,
-  isBumrahWicket,
+  wicketAnimation,
 } from "./celebrations.js";
 import { celebration, celebrations } from "./celebrations.js";
 import { advance } from "./running.js";
@@ -868,6 +869,7 @@ export function world(canvas, initialLow = innerWidth < 900) {
           "dhoni",
           "bowl",
           "bumrah",
+          "pump",
         ].includes(show.mode)
           ? show.mode
           : "studio";
@@ -901,6 +903,8 @@ export function world(canvas, initialLow = innerWidth < 900) {
           back = show.mode === "back";
         if (preview.studioFit) {
           preview.root.rotation.y = back ? Math.PI + 0.32 : -0.06;
+        } else if (show.mode === "pump") {
+          fistPump(preview, dt);
         } else if (show.mode === "bumrah") {
           bumrahWicket(preview, clamp(dt, 0, 2.07));
         } else if (show.mode === "bowl") {
@@ -993,6 +997,9 @@ export function world(canvas, initialLow = innerWidth < 900) {
             1.08,
           );
           eye.copy(focus).add(V(-0.115 * dist, 0.07, dist));
+        }
+        if (show.mode === "pump") {
+          ({ eye, focus } = pumpCamera(preview, t - show.start, aspect, true));
         }
         if (show.mode === "stance") {
           const dist = wide ? 3.64 : 6.12;
@@ -1187,8 +1194,9 @@ export function world(canvas, initialLow = innerWidth < 900) {
             ? 1000
             : -runUpMs(spin);
       deliveryPose(w, deliveryTime, spin);
-      const bumrahMoment = isBumrahWicket(g);
-      if (bumrahMoment) bumrahWicket(w, Math.max(0, dt / 1000));
+      const wicket = wicketAnimation(g);
+      if (wicket === "bumrah") bumrahWicket(w, Math.max(0, dt / 1000));
+      else if (wicket === "pump") fistPump(w, dt / 1000);
       else if (celebrate && (victory ? fieldWin : a.out)) {
         pose(w, t, 0, 1);
         w.elbows.forEach((elbow) => elbow.quaternion.identity());
@@ -1303,7 +1311,11 @@ export function world(canvas, initialLow = innerWidth < 900) {
       let cp = cameraPose(v, g, dt, ball, b, w, actor, !batting, aspect);
       if (event?.camera) cp = event.camera(cp, actor, dt / 1000);
       ({ eye, focus, fov } = cp);
-      if (bumrahMoment) {
+      if (wicket === "pump") {
+        ({ eye, focus, fov } = pumpCamera(w, dt / 1000, aspect));
+        id = "pump";
+      }
+      if (wicket === "bumrah") {
         const seconds = Math.max(0, dt / 1000);
         const close = clamp((seconds - 1.83) / 1.1, 0, 1);
         const zoom = close * close * (3 - 2 * close);
@@ -1404,6 +1416,9 @@ export function world(canvas, initialLow = innerWidth < 900) {
       prev === "End on" ||
       id === "salute" ||
       id === "studiosalute" ||
+      id === "pump" ||
+      prev === "pump" ||
+      id === "studiopump" ||
       id === "bumrah" ||
       prev === "bumrah" ||
       id === "studiobumrah" ||

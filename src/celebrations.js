@@ -60,11 +60,14 @@ function special(g, jersey) {
 
 // Mirror the dismissal credited to the bowler in settle(), including an
 // over-ending wicket and a wicket that wins the match.
-export function isBumrahWicket(g) {
-  return (
-    g.phase === "result" &&
-    !!g.res?.out &&
-    g.res.out !== "Run out" &&
-    pool[g.bw]?.jersey === "BUMRAH"
-  );
+export function bowlerCelebration(card) {
+  if (card?.role !== "BWL") return null;
+  return card.jersey === "BUMRAH" ? "bumrah" : "pump";
 }
+
+export function wicketAnimation(g) {
+  if (g.phase !== "result" || !g.res?.out || g.res.out === "Run out")
+    return null;
+  return bowlerCelebration(pool[g.bw]);
+}
+export const isBumrahWicket = (g) => wicketAnimation(g) === "bumrah";

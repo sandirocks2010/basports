@@ -11,7 +11,7 @@ function smooth(u) {
 }
 // Cubic tracks in milliseconds relative to release. Zero tangents at extrema
 // keep the contact holds still and the limb arcs inside their keyed limits.
-function sample(keys, t) {
+export function sample(keys, t) {
   let j = 1;
   while (j < keys.length - 1 && t > keys[j][0]) j++;
   const b = keys[j - 1],
@@ -280,6 +280,13 @@ function motion(p, t, spin) {
 // fingertip transform. Playback is deterministic, including skipped frames.
 const anchors = new WeakMap();
 export function deliveryPose(p, ms, spin = false) {
+  if (p.pumpHands?.[0].palm.visible) {
+    for (const hand of p.pumpHands) {
+      hand.rest.visible = true;
+      hand.palm.visible = false;
+    }
+    p.shout.visible = false;
+  }
   const t = clamp(
     ms * (spin ? (ms < 0 ? 1 - 0.2 * smooth((ms + 590) / 395) : 0.8) : 1),
     -runUpMs(spin),

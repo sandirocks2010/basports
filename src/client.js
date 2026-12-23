@@ -10,6 +10,7 @@ import {
   celebration,
   celebrations,
   resultCue,
+  bowlerCelebration,
   isSalute,
 } from "./celebrations.js";
 import {
@@ -186,8 +187,7 @@ function studio(mode = "front") {
       KOHLI: "salute",
       DHONI: "dhoni",
       GANGULY: "wave",
-      BUMRAH: "bumrah",
-    }[card.jersey];
+    }[card.jersey] ?? bowlerCelebration(card);
   const active = (id, v) => btn(id, v, null, mode === id ? "chosen" : "");
   shell(
     "studio",
@@ -197,7 +197,7 @@ function studio(mode = "front") {
  <div class="studioStats">#${card.num} &nbsp; / &nbsp; ${card.style === "Bat" ? "Batter" : card.style} &nbsp; / &nbsp; ${card.rating} OVR</div>
  <div class="row${card.role === "BAT" ? " fitTabs" : ""}">${active("fullBody", "Full body")}${active("front", "Portrait")}${active("back", "Jersey")}${card.role === "BAT" ? active("stance", "Stance") : ""}</div>
  ${card.role === "BWL" ? btn("bowl", mode === "bowl" ? "Replay bowling action" : "Play bowling action", Play, "strong") : ""}
- ${celebrationKey ? btn(celebrationKey, "Play Celebration", Play, card.jersey === "BUMRAH" ? "bumrahPlay" : "strong") : ""}
+ ${celebrationKey ? btn(celebrationKey, "Play Celebration", Play, card.role === "BWL" ? "bumrahPlay" : "strong") : ""}
  <div class="switcher">${mini("prevPlayer", ArrowLeft, "Previous player")}<span>${studioIndex + 1} &nbsp; / &nbsp; ${pool.length}</span>${mini("nextPlayer", ChevronRight, "Next player")}</div></section>
  ${dada ? '<div class="credit">Photo reference · John Gichigi / Getty Images</div>' : ""}`,
     "studio",
@@ -208,7 +208,7 @@ function studio(mode = "front") {
     mode,
     start: performance.now() / 1000,
   };
-  if (mode === "bumrah") sound("wicket");
+  if (mode === "bumrah" || mode === "pump") sound("wicket");
   if (["wave", "salute", "dhoni"].includes(mode)) sound("six");
 }
 function changePlayer(dir) {
@@ -239,7 +239,7 @@ function home() {
  <h1>CRICKET <em>26</em></h1><div class="motto">It's not just a game.</div>
  <nav>${saved ? link("resume", "Resume match", Play, "strong") : ""}${link("solo", "Single player", UserRound, saved ? "" : "strong")}${link("multi", "Multiplayer", UsersRound)}
  <div class="row">${btn("settings", "Settings", Settings)}${btn("help", "How to play", BookOpen)}</div></nav></section>
- <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.14.1</span></footer>`,
+ <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.15</span></footer>`,
     "home",
   );
 }
@@ -927,7 +927,7 @@ main.onchange = (e) => {
   if (el.id === "studioTeam") {
     studioTeam = +el.value;
     studio(
-      ["back", "stance", "fullBody", "bowl", "bumrah"].includes(preview.mode)
+      ["back", "stance", "fullBody", "bowl", "bumrah", "pump"].includes(preview.mode)
         ? preview.mode
         : "front",
     );
@@ -1039,6 +1039,7 @@ main.onclick = (e) => {
     front: () => studio(),
     back: () => studio("back"),
     bumrah: () => studio("bumrah"),
+    pump: () => studio("pump"),
     bowl: () => studio("bowl"),
     stance: () => studio("stance"),
     dhoni: () => studio("dhoni"),

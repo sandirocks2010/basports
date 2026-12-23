@@ -895,6 +895,27 @@ export function playerModel(
     pack(forearm);
     pack(hand);
   }
+  // Alternate hands are built once, on the first wicket. The delivery
+  // keeps its original packed hands and fingertip attachment unchanged.
+  function pumpHand(hand, i) {
+    const s = i ? 1 : -1,
+      rest = hand.children[0],
+      palm = group(hand);
+    oval(palm, skin, 0, -0.01, 0, 0.043, 0.052, 0.028);
+    const thumb = group(palm, -s * 0.032, -0.008, 0.014);
+    oval(palm, skin, -s * 0.024, -0.009, 0.013, 0.019, 0.026, 0.019);
+    oval(thumb, skin, 0, -0.021, 0.006, 0.015, 0.033, 0.016);
+    const fingers = [];
+    for (let j = 0; j < 4; j++) {
+      const knuckle = group(palm, (j - 1.5) * 0.018, -0.045, 0.003);
+      const len = [0.032, 0.038, 0.036, 0.028][j];
+      oval(knuckle, skin, 0, -len * 0.5, 0, 0.0105, len * 0.63, 0.012);
+      const tip = group(knuckle, 0, -len, 0);
+      oval(tip, skin, 0, -len * 0.42, 0, 0.009, len * 0.55, 0.011);
+      fingers.push({ knuckle, tip });
+    }
+    return { rest, palm, thumb, fingers };
+  }
   function portrait(p) {
     const h = group(p, 0, 1.651, 0.022);
     h.rotation.y = 0.28;
@@ -1176,6 +1197,7 @@ export function playerModel(
             ? 0.71
             : 0.69,
     );
+    return face;
   }
   const root = new T.Group();
   root.name = name + " " + number + " / " + mode;
@@ -1235,7 +1257,19 @@ export function playerModel(
     round(head, piping, 0, 0.076, 0.098, 0.154, 0.012, 0.12, 0.006);
   }
   pack(head);
-  if (!kohli) attachFace(head);
+  const face = !kohli && attachFace(head);
+  if (face && (mode === "bowl" || mode === "pump")) {
+    rig.preparePump = () => {
+      rig.pumpHands = rig.gloves.map(pumpHand);
+      const mouth = group(face, 0, -0.037, 0.15);
+      oval(mouth, "#6e3027", 0, 0, 0, 0.039, 0.031, 0.008);
+      oval(mouth, "#2b1116", 0, 0, 0.004, 0.034, 0.025, 0.007);
+      oval(mouth, "#e3d5bd", 0, 0.015, 0.009, 0.025, 0.005, 0.003);
+      oval(mouth, "#ae5553", 0, -0.015, 0.009, 0.021, 0.006, 0.003);
+      pack(mouth);
+      rig.shout = mouth;
+    };
+  }
   trousers(root, rig);
   loft(
     hip,

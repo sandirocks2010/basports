@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const code = buildSync({
   stdin: {
     contents:
-      'export {fieldPlay,fieldBall,keeperPose} from "./fielding.js";export {bumrahTexture} from "./bumrah-head.js";export {bumrahWicket} from "./bumrah.js";export {wave} from "./wave.js";export {batRaise} from "./dhoni.js";export {person} from "./scene.js";export {Group,Vector3} from "three";export {stance} from "./stance.js";export {pose} from "./animation.js";export {teams,ballAt} from "./game.js";export {deliveryPose,inHand} from "./delivery.js";',
+      'export {fistPump,pumpCamera} from "./wicket.js";export {PerspectiveCamera} from "three";export {fieldPlay,fieldBall,keeperPose} from "./fielding.js";export {bumrahTexture} from "./bumrah-head.js";export {bumrahWicket} from "./bumrah.js";export {wave} from "./wave.js";export {batRaise} from "./dhoni.js";export {person} from "./scene.js";export {Group,Vector3} from "three";export {stance} from "./stance.js";export {pose} from "./animation.js";export {teams,ballAt} from "./game.js";export {deliveryPose,inHand} from "./delivery.js";',
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
   bundle: true,
@@ -363,5 +363,71 @@ test("Pace adds ten planted strides and spin starts close to the umpire", () => 
         card.name + " plant " + t,
       );
     }
+  }
+});
+
+test("Wicket pump sweeps down, closes into a fist and resets before the next ball", () => {
+  const { fistPump, deliveryPose, inHand, pumpCamera, PerspectiveCamera } =
+    mod.exports;
+  for (const [name, num, spin] of [
+    ["CUMMINS", 30, false],
+    ["LEE", 58, false],
+    ["NARINE", 74, true],
+    ["SINGH", 3, true],
+  ]) {
+    const p = person(new Group(), teams[1], name, num, "bowl");
+    const pos = (o) => o.getWorldPosition(new Vector3());
+    deliveryPose(p, 1000, spin);
+    const root = p.root.position.clone();
+    for (const t of [0, 0.55, 1.29, 1.55, 1.64, 1.91, 2.45, 3.09, 3.44]) {
+      fistPump(p, t);
+      checkRig(p);
+      const h = pos(p.gloves[0]),
+        e = pos(p.elbows[0]);
+      assert.deepEqual(root, p.root.position);
+      assert.ok(p.pumpHands[0].palm.visible && !p.pumpHands[0].rest.visible);
+      if (t === 0) assert.ok(h.y > 1.6 && !p.shout.visible);
+      if (t === 1.29) assert.ok(e.y > 1.46 && e.z < pos(p.head).z);
+      if (t === 1.91) assert.ok(h.y < 0.95);
+      if (t > 3)
+        assert.ok(
+          h.y > e.y + 0.22 &&
+            p.shout.visible &&
+            p.pumpHands[0].fingers[0].tip.rotation.x < -1.5,
+        );
+      for (const aspect of [16 / 9, 4 / 3, 844 / 390, 390 / 844, 1, 1.02])
+        for (const studio of [false, true]) {
+          const { eye, focus, fov } = pumpCamera(p, t, aspect, studio);
+          const cam = new PerspectiveCamera(
+            fov + Math.max(0, 1.4 - aspect) * 22,
+            aspect,
+            0.045,
+            480,
+          );
+          cam.position.copy(eye);
+          cam.lookAt(focus);
+          cam.updateMatrixWorld();
+          for (const point of [
+            pos(p.head).add(new Vector3(0, 0.17, 0)),
+            h.clone(),
+            e.clone(),
+          ]) {
+            point.project(cam);
+            assert.ok(
+              Math.abs(point.x) < 1 && Math.abs(point.y) < 1,
+              JSON.stringify({ t, aspect, studio, point }),
+            );
+          }
+        }
+    }
+    const hands = p.pumpHands;
+    deliveryPose(p, 0, spin);
+    assert.ok(
+      !p.shout.visible && hands.every((x) => x.rest.visible && !x.palm.visible),
+    );
+    assert.ok(inHand(p).distanceTo(new Vector3(0.39, 2.18, -9)) < 1e-6);
+    fistPump(p, 0);
+    assert.equal(p.pumpHands, hands);
+    assert.ok(!p.shout.visible);
   }
 });

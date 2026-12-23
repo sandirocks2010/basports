@@ -5,6 +5,12 @@
 
 This is a playable browser prototype with a full solo match loop and an experimental private-room host. The game uses IPL team names with original kit artwork, a live 3D menu and stylised procedural athletes. The supplied names appear as fantasy draft cards and scorecard entries. All 12 shirts use the roster surname and number. Ratings, jersey numbers and stadium characteristics are configurable gameplay data. They are not a verified historical database.
 
+## Wicket celebrations in 1.15
+
+In **Player Studio**, select a bowler and press **Play Celebration**. Pat Cummins, Brett Lee, Sunil Narine and Harbhajan Singh use the new overhead sweep and fist pump. Jasprit Bumrah keeps his arms-spread celebration.
+
+The game plays the animation on wickets credited to the bowler, including the final wicket of an over or match. Run-outs keep their existing team reaction. The wicket sound and 3.45-second result window are unchanged.
+
 ## Run-ups and bowling cameras in 1.14.1
 
 Bumrah, Cummins and Lee start about 14.8 m behind the bowling crease and run for 3.35 seconds. Narine and Harbhajan start about 2.8 m back and approach for 1.35 seconds. Selecting a slower ball does not turn a pacer into a spinner. The two-second planning window comes before either approach.

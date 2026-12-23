@@ -1,6 +1,6 @@
 {
   "name": "ba-sports",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "description": "BA Sports Cricket 26 • Offline 3D cricket and private two-player rooms",
   "main": "server.js",
   "directories": {
