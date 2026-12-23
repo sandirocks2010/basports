@@ -14,7 +14,7 @@ export function cameraPose(
   aspect = 16 / 9,
 ) {
   // All views use the very same world-space rig. Track the longer approach
-  // with framing only. The sole pre-release lens change is in Bowler below.
+  // with framing only. Both bowling views use the shared release clock.
   const approach =
     g.phase === "ready" ||
     g.phase === "meter" ||
@@ -28,26 +28,17 @@ export function cameraPose(
     focus = V(g.x * 0.25, 0.84, 4.5),
     fov = 44;
   if (v === "End on") {
-    // Widen during the bowler's approach, then follow the release back to the crease.
-    const wide =
+    // Lock both the tripod and the sightline. Only the lens moves, including
+    // when switching into this view midway through the last few strides.
+    eye = V(0, 13.5, -112);
+    focus = V(0, 0.76, -6.5);
+    const close =
       g.phase === "flight"
-        ? Math.max(0, Math.min(1, 1 - t / 470))
-        : ["ready", "meter"].includes(g.phase)
-          ? 1
-          : 0;
-    const pull = wide * wide * (3 - 2 * wide) * (bowling ? 1 : 0.6);
-    // Lower the sightline for the distant start without changing this lens.
-    const tilt =
-      MathUtils.smoothstep(back, 0, 15.76) *
-      MathUtils.smoothstep(aspect, 0.48, 1.04);
-    eye = V(0, 13.5 - 6.25 * tilt, -112);
-    focus = V(
-      0,
-      0.76,
-      MathUtils.lerp(9 - 6.6 * pull, -10, tilt) -
-        2.6 * MathUtils.smoothstep(back, 0, 4) * (1 - tilt),
-    );
-    fov = 2.63 + 1.37 * pull;
+        ? MathUtils.smoothstep(t, -1350, -35)
+        : g.phase === "ready" || g.phase === "meter"
+          ? 0
+          : 1;
+    fov = MathUtils.lerp(4.92, 4, close);
   }
   if (v === "Bowler") {
     // Stay behind a long approach, then settle before the delivery stride.

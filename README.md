@@ -5,11 +5,11 @@
 
 This is a playable browser prototype with a full solo match loop and an experimental private-room host. The game uses IPL team names with original kit artwork, a live 3D menu and stylised procedural athletes. The supplied names appear as fantasy draft cards and scorecard entries. All 12 shirts use the roster surname and number. Ratings, jersey numbers and stadium characteristics are configurable gameplay data. They are not a verified historical database.
 
-## Run-ups and bowler camera in 1.14
+## Run-ups and bowling cameras in 1.14.1
 
 Bumrah, Cummins and Lee start about 14.8 m behind the bowling crease and run for 3.35 seconds. Narine and Harbhajan start about 2.8 m back and approach for 1.35 seconds. Selecting a slower ball does not turn a pacer into a spinner. The two-second planning window comes before either approach.
 
-Press **V** or tap the camera icon until **Bowler** appears. That view follows the approach and zooms in slightly over the final 0.7 seconds. The other cameras retain their pre-release lens settings. Player Studio uses the same steps in slow motion.
+The default **End on** view stays 13.5 m high throughout the delivery. It zooms to 1.23× over the last few strides and holds that framing through contact. Press **V** or tap the camera icon to switch views. The separate **Bowler** view still follows the approach and zooms in slightly over the final 0.7 seconds. Player Studio uses the same steps in slow motion.
 
 ## Pitch and outfield in 1.13
 

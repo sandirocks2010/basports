@@ -6,9 +6,9 @@ Three.js renders a live WebGL 2 scene. JavaScript ES modules keep the previous B
 
 The physics model uses a parabolic delivery under gravity, a pitch restitution coefficient, lateral swing or post-bounce turn, a timing and reach test at the bat plane, and a sampled shot path with drag, ground friction and bounce. Delivery time is stretched for playability. Bat animation uses the calculated contact sample. This is an arcade collision model with tolerances, not a rigid-body bat simulation. Fielders compete to intercept using distance, height and reaction time. A return clock determines whether a run was completed. The match engine commits the result once, then transitions through the celebration, over, innings break or final scorecard.
 
-## Bowling clock in 1.14
+## Bowling clock in 1.14.1
 
-The shared clock schedules release at the end of the 2,000 ms plan plus `runUpMs(spin)`. The match rig, planning overlay and footstep audio all use that duration. The pace track prepends five pairs of strides to the original delivery. Spin shortens the approach before the gather. The ball still leaves the fingers at t = 0. The Bowler lens eases from 34 to 31.35 degrees before release and returns during play. The automatic End on camera keeps its previous post-release transition.
+The shared clock schedules release at the end of the 2,000 ms plan plus `runUpMs(spin)`. The match rig, planning overlay and footstep audio all use that duration. The pace track prepends five pairs of strides to the original delivery. Spin shortens the approach before the gather. The ball still leaves the fingers at t = 0. The Bowler lens eases from 34 to 31.35 degrees before release and returns during play. The automatic End on camera stays at (0, 13.5, −112) and looks at (0, 0.76, −6.5). Its vertical field of view eases from 4.92° to 4° between 1,350 ms and 35 ms before release, then holds through contact. The existing aspect correction still applies on narrow screens.
 
 ## Bumrah portrait and wicket animation in 1.11
 

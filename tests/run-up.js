@@ -42,7 +42,7 @@ test("Style changes at selection drive the shared clock and the two-second marke
     assert.equal(studioRun(0, g.d.spin).ms, -duration);
   }
 });
-test("Only the Bowler lens tightens during the final approach, for either style and team", () => {
+test("Bowler and End on zoom independently while the remaining lenses stay fixed", () => {
   for (const spin of [true, false])
     for (const bowling of [true, false]) {
       const g = match();
@@ -61,10 +61,14 @@ test("Only the Bowler lens tightens during the final approach, for either style 
             bowling,
           ).fov;
         const start = lens(-runUpMs(spin), spin ? -12.86 : -24.86);
-        assert.equal(start, lens(-700, -12));
+        assert.equal(start, lens(view === "End on" ? -1350 : -700, -12));
         const mid = lens(-350, -10.5),
           release = lens(0, -9.1);
-        if (view === "Bowler") {
+        if (view === "End on") {
+          assert.equal(start, 4.92);
+          assert.ok(start > mid && mid > release);
+          assert.equal(release, 4);
+        } else if (view === "Bowler") {
           assert.ok(start > mid && mid > release);
           assert.ok(release / start > 0.9 && release / start < 0.97);
           assert.equal(release, lens(0, -9.1));
@@ -74,6 +78,43 @@ test("Only the Bowler lens tightens during the final approach, for either style 
         }
       }
     }
+});
+test("End on holds the approved high angle from planning through contact", () => {
+  for (const spin of [false, true])
+    for (const bowling of [false, true])
+      for (const aspect of [16 / 9, 390 / 844]) {
+        const g = match();
+        g.d = { spin };
+        const duration = runUpMs(spin);
+        const check = (phase, t, z, expected) => {
+          g.phase = phase;
+          const w = { root: { position: { z } } };
+          const { eye, focus, fov } = cameraPose(
+            "End on",
+            g,
+            t,
+            null,
+            null,
+            w,
+            null,
+            bowling,
+            aspect,
+          );
+          assert.deepEqual(eye.toArray(), [0, 13.5, -112]);
+          assert.deepEqual(focus.toArray(), [0, 0.76, -6.5]);
+          assert.ok(Math.abs(fov - expected) < 1e-10);
+        };
+        const startZ = spin ? -12.86 : -24.86;
+        check("ready", 100, startZ, 4.92);
+        check("meter", 500, startZ, 4.92);
+        check("flight", -duration - planMs, startZ, 4.92);
+        check("flight", -duration, startZ, 4.92);
+        check("flight", -1350, -12.86, 4.92);
+        check("flight", -1021.25, -12, 4.77625);
+        check("flight", -692.5, -11, 4.46);
+        for (const t of [-35, 0, 235, 470, 880]) check("flight", t, -9.1, 4);
+        check("play", 0, -8, 4);
+      }
 });
 test("Both approaches stay in frame across wide, tablet and phone layouts", () => {
   for (const aspect of [
