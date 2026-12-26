@@ -5,6 +5,10 @@
 
 This is a playable browser prototype with a full solo match loop and an experimental private-room host. The game uses IPL team names with original kit artwork, a live 3D menu and stylised procedural athletes. The supplied names appear as fantasy draft cards and scorecard entries. All 12 shirts use the roster surname and number. Ratings, jersey numbers and stadium characteristics are configurable gameplay data. They are not a verified historical database.
 
+## Player models in 1.19
+
+Open **Player Studio** for the new athletic build, fitted shirts, tapered trousers and detailed gloves. Select a batting stance to see the white guards. Matches use the same proportions across all teams, with the original faces and team lettering.
+
 ## Fielding and commentary in 1.18
 
 A lime ring marks the single player chasing the shot. The bowler and keeper can field nearby balls. Watch the runner inset when taking a quick single. The defence can now attack either end. A keeper within reach can run to the stumps and remove the bails with the glove.

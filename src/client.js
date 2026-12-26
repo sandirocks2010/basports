@@ -256,7 +256,7 @@ function home() {
  <h1>CRICKET <em>26</em></h1><div class="motto">It's not just a game.</div>
  <nav>${saved ? link("resume", "Resume match", Play, "strong") : ""}${link("solo", "Single player", UserRound, saved ? "" : "strong")}${link("multi", "Multiplayer", UsersRound)}
  <div class="row">${btn("settings", "Settings", Settings)}${btn("help", "How to play", BookOpen)}</div></nav></section>
- <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.18</span></footer>`,
+ <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.19</span></footer>`,
     "home",
   );
 }

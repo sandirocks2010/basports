@@ -6,6 +6,10 @@ Three.js renders a live WebGL 2 scene. JavaScript ES modules keep the previous B
 
 The physics model uses a parabolic delivery under gravity, a pitch restitution coefficient, lateral swing or post-bounce turn, a timing and reach test at the bat plane, and a sampled shot path with drag, ground friction and bounce. Delivery time is stretched for playability. Bat animation uses the calculated contact sample. This is an arcade collision model with tolerances, not a rigid-body bat simulation. Fielders compete to intercept using distance, height and reaction time. A return clock determines whether a run was completed. The match engine commits the result once, then transitions through the celebration, over, innings break or final scorecard.
 
+## Player models in 1.19
+
+The studio and match meshes use the same torso and limb profiles in player-model.js. Fold shading is baked into vertex colours when the meshes are built. Printed panels keep their texture, and the unprinted surfaces use the existing merged mesh. Each guard follows its knee as a single rigid batch. The joint lengths, blade anchor and contact plane are unchanged.
+
 ## Fielding and commentary in 1.18
 
 The physics solver assigns one pursuer to each shot. Nonnegative indices retain their field editor positions. The bowler and wicketkeeper use indices −2 and −3. The solver keeps the outbound path separate from the return and records the actual travel and collection times. The legacy path reader remains available for saved games.

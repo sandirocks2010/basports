@@ -67,6 +67,9 @@ test("Both innings, chase, quota and scoring invariants", () => {
           assert.equal(g.phase, "flight");
           tick(g, g.at + arrival(g) + 600);
           assert.equal(g.phase, "play");
+          // A pickup locks the return target and can extend the live play clock.
+          if (g.run && g.res.pursuit && !g.run.plan)
+            tick(g, g.at + g.res.pursuit.collect + 0.01);
           tick(g, g.at + g.duration + 1);
           assert.equal(g.phase, "result");
           assert.equal(

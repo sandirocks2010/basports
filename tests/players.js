@@ -464,3 +464,50 @@ test("The diving batter keeps the handle in the glove and grounds the blade behi
       }
     }
 });
+
+test("The shirt tapers at the waist in both the studio and match rigs", () => {
+  for (const mode of ["studio", "bat", "bowl", "field", "keep"]) {
+    const p = person(new Group(), teams[0], "TEST", 21, mode);
+    p.root.updateMatrixWorld(true);
+    let shirt;
+    p.root.traverse((obj) => {
+      if (obj.material?.map && obj.material.vertexColors) shirt = obj;
+    });
+    assert.ok(shirt, mode);
+    const { position, color } = shirt.geometry.attributes;
+    assert.equal(position.count, color.count);
+    const v = new Vector3();
+    let waist = 0,
+      chest = 0;
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(shirt.matrixWorld);
+      assert.ok(Number.isFinite(v.length()) && color.getX(i) > 0);
+      if (Math.abs(v.y - 1.12) < 0.022) waist = Math.max(waist, Math.abs(v.x));
+      if (Math.abs(v.y - 1.4) < 0.022) chest = Math.max(chest, Math.abs(v.x));
+    }
+    assert.ok(waist > 0.13 && waist < chest * 0.86, mode);
+  }
+});
+
+test("Guards follow both shins during a drive and keep their shape", () => {
+  for (const mode of ["bat", "keep", "field", "bowl"]) {
+    const p = person(new Group(), teams[1], "TEST", 21, mode);
+    for (const knee of p.knees) {
+      const guard = knee.getObjectByName("Shin guard");
+      if (mode === "field" || mode === "bowl") {
+        assert.equal(guard, undefined);
+        continue;
+      }
+      assert.equal(guard.parent, knee);
+      assert.equal(guard.children.length, 1);
+      const local = guard.position.clone();
+      for (const drive of [0, 0.5, 1]) {
+        if (mode === "bat") stance(p, { step: drive, drive });
+        else pose(p, drive, 0.7);
+        checkRig(p);
+        const center = knee.worldToLocal(guard.getWorldPosition(new Vector3()));
+        assert.ok(center.distanceTo(local) < 1e-6);
+      }
+    }
+  }
+});

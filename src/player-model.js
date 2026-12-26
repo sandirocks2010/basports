@@ -147,19 +147,34 @@ export function playerModel(
           ((v - s) * (d[i] - x) * (c[0] - b[0])) / (d[0] - b[0]),
     );
   }
-  function surface(p, m, point, n, h, uv = (u, v) => [u, v], wrap = true) {
+  function surface(
+    p,
+    m,
+    point,
+    n,
+    h,
+    uv = (u, v) => [u, v],
+    wrap = true,
+    shade,
+  ) {
     if (!studio) {
       n = Math.max(6, Math.round(n * (kohli ? 0.67 : outfield ? 0.29 : 0.54)));
       h = Math.max(5, Math.round(h * (kohli ? 0.72 : outfield ? 0.31 : 0.59)));
     }
     let vs = [],
+      tones = [],
       ts = [],
       ids = [];
     for (let j = 0; j <= h; j++)
       for (let i = 0; i <= n; i++) {
         let u = i / n,
           v = j / h;
-        vs.push(...point(u, v));
+        const pos = point(u, v);
+        vs.push(...pos);
+        if (shade) {
+          const value = shade(...pos, TAU * (u - 0.25));
+          tones.push(value, value, value);
+        }
         ts.push(...uv(u, v));
         if (i * j) {
           let k = j * (n + 1) + i;
@@ -183,7 +198,14 @@ export function playerModel(
         nor.setXYZ(i + n, ...a);
       }
     }
-    return mesh(p, geo, m);
+    const obj = mesh(p, geo, m);
+    // Bake the shadow of cloth folds once. Only printed meshes keep their
+    // own material, the others are combined into the existing vertex batch.
+    if (shade) {
+      geo.setAttribute("color", new T.Float32BufferAttribute(tones, 3));
+      if (obj.material.map) obj.material.vertexColors = true;
+    }
+    return obj;
   }
   function loft(
     p,
@@ -194,6 +216,7 @@ export function playerModel(
     steps = 60,
     shape = 0.96,
     uv,
+    shade,
   ) {
     const y0 = rows[0][0],
       y1 = rows.at(-1)[0];
@@ -208,7 +231,7 @@ export function playerModel(
         v,
       );
     };
-    surface(p, m, pt, res, steps, uv);
+    surface(p, m, pt, res, steps, uv, true, shade);
     return pt;
   }
   function frame(p, a, b) {
@@ -231,21 +254,22 @@ export function playerModel(
             jerseyPanel(c, kit, name, number);
           });
     const rows = [
-      [0.984, 0, 0, 0.164, 0.113],
-      [0.993, 0, 0, 0.167, 0.114],
-      [1.024, 0, 0, 0.166, 0.113],
-      [1.07, 0, 0, 0.157, 0.108],
-      [1.121, 0, 0, 0.159, 0.108],
-      [1.207, 0, 0.001, 0.163, 0.114],
-      [1.29, 0, 0.001, 0.18, 0.121],
-      [1.35, 0, 0.006, 0.192, 0.129],
-      [1.407, 0, 0.005, 0.2, 0.127],
-      [1.457, 0, 0, 0.212, 0.113],
-      [1.48, 0, 0, 0.216, 0.106],
-      [1.5, 0, -0.002, 0.207, 0.095],
-      [1.52, 0, -0.002, 0.148, 0.084],
-      [1.543, 0, -0.004, 0.095, 0.076],
-      [1.552, 0, 0, 0.066, 0.065],
+      // Let the jersey hang over the waistband, with room at the hem.
+      [0.955, 0, -0.002, 0.175, 0.128],
+      [0.968, 0, -0.002, 0.175, 0.128],
+      [1.002, 0, 0, 0.168, 0.12],
+      [1.047, 0, 0, 0.159, 0.112],
+      [1.116, 0, 0, 0.145, 0.105],
+      [1.196, 0, 0.001, 0.15, 0.109],
+      [1.27, 0, 0.002, 0.165, 0.116],
+      [1.345, 0, 0.005, 0.182, 0.126],
+      [1.396, 0, 0.005, 0.192, 0.126],
+      [1.448, 0, 0, 0.202, 0.115],
+      [1.468, 0, -0.001, 0.198, 0.109],
+      [1.49, 0, -0.002, 0.188, 0.098],
+      [1.511, 0, -0.003, 0.15, 0.087],
+      [1.536, 0, -0.004, 0.092, 0.074],
+      [1.55, 0, 0, 0.062, 0.062],
     ];
     if (bare) {
       // Stylised athletic chest for the celebration rig only.
@@ -292,17 +316,21 @@ export function playerModel(
         // Uneven cloth tension at the side seams and above the waistband.
         let t = y + 0.017 * sin(a * 3 + 0.8) + 0.055 * x + 0.006 * sin(7 * a);
         d += 0.0042 * gauss(t - 1.05, 0.013) - 0.0031 * gauss(t - 1.067, 0.012);
-        d += 0.004 * sin(48 * t + 3 * sin(2 * a)) * gauss(y - 1.12, 0.12);
+        d += 0.005 * sin(73 * t + 3 * sin(2 * a)) * gauss(y - 1.12, 0.12);
         d += 0.0035 * sin(a * 14 + y * 4) * gauss(y - 1.04, 0.14);
         d +=
           (0.0028 * sin(62 * y - 9 * f) + 0.0022 * cos(79 * y + 16 * f)) *
           w ** 3;
         d += 0.0033 * sin(22 * a - 11 * y) * gauss(y - 1.25, 0.19) * w;
-        d += 0.004 * gauss(y - 1.388, 0.035) * cos(6 * a);
+        d +=
+          0.007 *
+          Math.max(0, k) *
+          gauss(y - 1.367, 0.051) *
+          gauss(abs(x) - 0.075, 0.053);
         d += 0.003 * sin(a * 12 + 6 * y) * gauss(y - 1.5, 0.044);
         return [
           x + d * f,
-          y + 0.008 * sin(3 * a + 1) * gauss(y - 0.984, 0.035) - 0.012 * x,
+          y + 0.005 * sin(3 * a + 1) * gauss(y - 0.955, 0.035) - 0.012 * x,
           z + d * k + 0.005 * sin(a * 2) * gauss(y - 1.34, 0.15),
         ];
       },
@@ -310,6 +338,20 @@ export function playerModel(
       112,
       0.92,
       (u, v) => [u, Math.pow(v, 1.25)],
+      (x, y, z, a) => {
+        const seam = abs(sin(a));
+        const fold =
+          y + 0.017 * sin(3 * a + 0.8) + 0.055 * x + 0.006 * sin(7 * a);
+        return (
+          1 -
+          0.24 * seam ** 4 -
+          0.23 * gauss(fold - 1.066, 0.011) -
+          0.19 * gauss(fold - 0.989, 0.009) -
+          0.19 * gauss(y - 1.31, 0.09) * seam ** 2 -
+          0.18 * gauss(y - 1.525, 0.04) +
+          0.13 * sin(73 * fold + 3 * sin(2 * a)) * gauss(y - 1.08, 0.12)
+        );
+      },
     );
     for (let v of [0.011, 0.017])
       tube(
@@ -336,8 +378,8 @@ export function playerModel(
       skin,
       [
         [1.485, 0, 0, 0.105, 0.078],
-        [1.537, 0, 0.002, 0.074, 0.072],
-        [1.582, 0, 0.004, 0.063, 0.062],
+        [1.537, 0, 0.002, 0.069, 0.066],
+        [1.582, 0, 0.004, 0.058, 0.059],
         [1.635, 0, 0.006, 0.061, 0.062],
         [1.684, 0, 0.002, 0.067, 0.075],
       ],
@@ -415,23 +457,25 @@ export function playerModel(
     for (let s of [-1, 1]) {
       const cloth = rig ? new T.Group() : p;
       const legRows = [
-        [0.113, 0.221, 0, 0.079, 0.078],
-        [0.127, 0.218, 0, 0.082, 0.082],
-        [0.147, 0.218, 0, 0.081, 0.08],
-        [0.164, 0.216, 0, 0.076, 0.079],
-        [0.189, 0.214, -0.006, 0.079, 0.078],
-        [0.228, 0.21, -0.009, 0.069, 0.07],
-        [0.33, 0.194, -0.008, 0.071, 0.079],
-        [0.398, 0.181, -0.006, 0.075, 0.081],
-        [0.469, 0.163, 0.013, 0.073, 0.078],
-        [0.52, 0.154, 0.023, 0.08, 0.084],
-        [0.567, 0.148, 0.019, 0.083, 0.081],
-        [0.65, 0.132, 0.013, 0.091, 0.091],
-        [0.76, 0.112, 0.014, 0.102, 0.101],
-        [0.839, 0.096, 0.005, 0.098, 0.111],
-        [0.886, 0.081, -0.002, 0.105, 0.119],
-        [0.929, 0.068, -0.005, 0.113, 0.118],
-        [0.966, 0.05, -0.004, 0.117, 0.112],
+        // Keep the centreline used for skinning. Taper the ankle below the
+        // calf, relax over the kneecap and widen into the quadriceps.
+        [0.119, 0.221, 0, 0.065, 0.08],
+        [0.127, 0.218, 0, 0.067, 0.081],
+        [0.146, 0.218, 0, 0.064, 0.072],
+        [0.175, 0.216, -0.004, 0.062, 0.068],
+        [0.218, 0.21, -0.003, 0.052, 0.057],
+        [0.281, 0.201, -0.007, 0.056, 0.065],
+        [0.358, 0.19, -0.01, 0.066, 0.077],
+        [0.405, 0.179, -0.006, 0.065, 0.073],
+        [0.467, 0.163, 0.011, 0.058, 0.064],
+        [0.519, 0.154, 0.024, 0.065, 0.073],
+        [0.558, 0.149, 0.019, 0.067, 0.074],
+        [0.647, 0.133, 0.013, 0.077, 0.087],
+        [0.751, 0.112, 0.011, 0.09, 0.099],
+        [0.829, 0.096, 0.004, 0.092, 0.106],
+        [0.88, 0.081, -0.003, 0.101, 0.113],
+        [0.925, 0.068, -0.004, 0.109, 0.114],
+        [0.966, 0.05, -0.004, 0.116, 0.107],
         [0.995, 0.032, 0, 0.12, 0.103],
       ];
       const leg = loft(
@@ -449,24 +493,35 @@ export function playerModel(
             (0.0048 * sin(130 * yy + 0.7 * s) +
               0.003 * cos(184 * y - 5 * b + 1.2 * s)) *
             gauss(y - 0.168, 0.073);
-          d += 0.0047 * sin(87 * yy - s + 2 * sin(a)) * gauss(y - 0.51, 0.079);
-          d += 0.0031 * sin(81 * y + 6 * b + 0.6 * s) * gauss(y - 0.849, 0.06);
+          d += 0.0057 * sin(87 * yy - s + 2 * sin(a)) * gauss(y - 0.51, 0.079);
+          d += 0.0045 * sin(81 * y + 6 * b + 0.6 * s) * gauss(y - 0.849, 0.06);
           d += 0.002 * sin(5 * a + 20 * y);
           const out = x + d * b;
           const v0 = Math.max(0, Math.min(1, (y - 0.838) / 0.107));
           const w0 = v0 * v0 * (3 - 2 * v0);
           const h = Math.max(0, Math.min(1, (y - 0.741) / 0.105));
           const x0 = (1 - h) * out + h * Math.max(0.00001, out);
-          const z0 = (z + 0.004) * (1 + 0.29 * w0 * gauss(x0, 0.05)) - 0.004;
+          const z0 = (z + 0.004) * (1 + 0.095 * w0 * gauss(x0, 0.05)) - 0.004;
           return [
             s * x0,
-            y + 0.009 * sin(4 * a) * gauss(y - 0.114, 0.04),
-            z0 + d * k + 0.023 * gauss(y - 0.135, 0.04) * Math.max(k, 0),
+            y + 0.006 * sin(4 * a) * gauss(y - 0.114, 0.04),
+            z0 + d * k + 0.036 * gauss(y - 0.135, 0.04) * Math.max(k, 0),
           ];
         },
         68,
         112,
         0.88,
+        undefined,
+        (x, y, z, a) => {
+          const crease = y + 0.018 * cos(2 * a + 1.8 * s) + 0.017 * sin(a);
+          return (
+            0.94 -
+            0.34 * gauss(x, 0.068) * gauss(y - 0.816, 0.12) -
+            0.34 * gauss(y - 0.952, 0.022) +
+            0.17 * sin(87 * crease - s + 2 * sin(a)) * gauss(y - 0.51, 0.079) +
+            0.16 * sin(130 * crease + 0.7 * s) * gauss(y - 0.168, 0.073)
+          );
+        },
       );
       for (let i of [0, 0.013, -0.013]) {
         tube(
@@ -497,6 +552,7 @@ export function playerModel(
   function shoe(p, s) {
     const g = group(p, s * 0.219, 0, 0.008);
     g.rotation.y = s * 0.23;
+    g.scale.set(0.94, 1, 0.96);
     const sole = [
       [0.009, 0, 0.065, 0.054, 0.128],
       [0.022, 0, 0.06, 0.061, 0.145],
@@ -572,10 +628,10 @@ export function playerModel(
       );
       for (let j = 0; j < 6; j++) {
         let z = 0.148 - j * 0.014,
-          y = 0.108 + j * 0.008;
+          y = 0.109 + j * 0.009;
         tube(
           g,
-          "#e5e7ea",
+          "#ced3df",
           [
             [d * 0.032, y - 0.006, z],
             [0, y + 0.005, z - 0.005],
@@ -683,10 +739,10 @@ export function playerModel(
           side * (0.01 + 0.044 * sin(a)),
           0,
           0.009 + 0.035 * cos(a),
-          0.032,
-          0.0213,
-          0.023,
-          0.007,
+          0.035,
+          0.0226,
+          0.026,
+          0.01,
         );
         pad.rotation.y = side * a;
         if (k === 1)
@@ -695,7 +751,7 @@ export function playerModel(
             j === 0 ? red : ink,
             side * 0.012,
             0,
-            0.056,
+            0.058,
             0.015,
             0.003,
             0.0015,
@@ -719,7 +775,7 @@ export function playerModel(
   function arm(p, s, bat, rig) {
     const left = s === -1;
     const a = [s * 0.184, 1.457, left ? 0.01 : 0.012],
-      b = left ? [-0.328, 1.135, 0.098] : [0.186, 1.154, 0.184];
+      b = left ? [-0.305, 1.144, 0.102] : [0.21, 1.135, 0.17];
     const target = rig
       ? V(0, -0.32, 0)
       : bat.localToWorld(V(s * 0.014, left ? 0.19 : 0.084, 0.004));
@@ -741,27 +797,29 @@ export function playerModel(
       u,
       skin,
       [
-        [0.04, 0, 0, 0.06, 0.059],
-        [0.116, 0, 0, 0.057, 0.059],
-        [l * 0.57, 0, 0.002, 0.059, 0.062],
-        [l * 0.77, 0, 0, 0.055, 0.056],
-        [l * 0.93, 0, 0, 0.046, 0.047],
-        [l, 0, 0, 0.043, 0.042],
+        [0.04, 0, 0, 0.054, 0.055],
+        [l * 0.43, 0, 0, 0.051, 0.053],
+        [l * 0.59, 0, 0.003, 0.052, 0.057],
+        [l * 0.72, 0, 0.003, 0.048, 0.051],
+        [l * 0.89, 0, 0, 0.039, 0.041],
+        [l, 0, 0, 0.038, 0.037],
       ],
       undefined,
       40,
       30,
     );
-    oval(hinge, skin, ...elbow, 0.044, 0.045, 0.045);
+    oval(hinge, skin, ...elbow, 0.039, 0.04, 0.04);
+    // A rounded sleeve cap follows the deltoid into a fitted cuff.
     const sleeveRows = [
-      [-0.047, 0, 0, 0.018, 0.023],
-      [-0.037, 0, 0, 0.049, 0.057],
-      [-0.017, 0, 0, 0.071, 0.078],
-      [0.022, 0, 0, 0.077, 0.078],
-      [0.099, 0, 0, 0.072, 0.072],
-      [0.142, 0, 0, 0.07, 0.07],
-      [0.154, 0, 0, 0.071, 0.071],
-      [0.16, 0, 0, 0.069, 0.068],
+      [-0.038, 0, 0, 0.016, 0.025],
+      [-0.032, 0, 0, 0.036, 0.049],
+      [-0.014, 0, 0, 0.052, 0.059],
+      [0.015, 0, 0, 0.064, 0.071],
+      [0.053, 0, 0, 0.067, 0.073],
+      [0.098, 0, 0, 0.062, 0.065],
+      [0.137, 0, 0, 0.06, 0.062],
+      [0.15, 0, 0, 0.06, 0.061],
+      [0.156, 0, 0, 0.058, 0.06],
     ];
     if (bare) oval(shoulder, skin, 0, -0.048, 0, 0.069, 0.102, 0.074);
     else {
@@ -797,12 +855,13 @@ export function playerModel(
       f,
       skin,
       [
-        [0, 0, 0, 0.043, 0.042],
-        [0.044, 0, 0, 0.051, 0.05],
-        [f.L * 0.42, 0, 0, 0.049, 0.046],
-        [f.L * 0.74, 0, 0, 0.037, 0.035],
-        [f.L, 0, 0, 0.033, 0.031],
-      ].map((r, i) => (i === 1 ? [f.L * 0.235, ...r.slice(1)] : r)),
+        [0, 0, 0, 0.038, 0.037],
+        [f.L * 0.13, 0, 0, 0.042, 0.04],
+        [f.L * 0.28, 0, 0.002, 0.045, 0.044],
+        [f.L * 0.43, 0, 0.002, 0.042, 0.04],
+        [f.L * 0.71, 0, 0, 0.033, 0.03],
+        [f.L, 0, 0, 0.029, 0.026],
+      ],
       undefined,
       42,
       34,
@@ -828,6 +887,7 @@ export function playerModel(
       32,
       17,
     );
+    g.scale.set(0.86, 1, 0.86);
     for (let [y, h, m] of [
       [0.008, 0.006, piping],
       [0.024, 0.016, red],
@@ -1027,8 +1087,16 @@ export function playerModel(
           Array.from({ length: geo.attributes.position.count }, (_, i) => i),
         );
       const colors = new Float32Array(3 * geo.attributes.position.count);
-      for (let j = 0; j < colors.length; j += 3)
+      const shade = geo.attributes.color;
+      for (let j = 0; j < colors.length; j += 3) {
         o.material.color.toArray(colors, j);
+        if (shade) {
+          const tone = shade.getX(j / 3);
+          colors[j] *= tone;
+          colors[j + 1] *= tone;
+          colors[j + 2] *= tone;
+        }
+      }
       geo.setAttribute("color", new T.BufferAttribute(colors, 3));
       geo.deleteAttribute("uv");
       pieces.push(geo);
@@ -1051,24 +1119,63 @@ export function playerModel(
     return node;
   }
   function pads(knee, s) {
-    const p = group(knee, 0, 0, 0);
+    const p = group(knee, 0, 0, -0.013);
+    p.name = "Shin guard";
     p.rotation.x = 0.133;
-    round(p, red, 0, -0.168, 0.096, 0.152, 0.432, 0.054, 0.026);
+    // The guard and buckles share the shin transform. Recess the channels
+    // between the rolls and curve the edges around the calf.
+    round(p, grey, 0, -0.164, 0.084, 0.139, 0.428, 0.057, 0.026);
     for (let j = -3; j <= 3; j++) {
-      const z = 0.132 - 0.002 * j * j;
-      round(p, red, j * 0.021, -0.201, z, 0.021, 0.334, 0.029, 0.009);
+      const z = 0.119 - 0.002 * j * j;
+      const height = 0.325 - 0.003 * abs(j);
+      const roll = round(
+        p,
+        white,
+        j * 0.02,
+        -0.208,
+        z,
+        0.021,
+        height,
+        0.036,
+        0.01,
+      );
+      roll.rotation.y = j * 0.15;
+      const cap = round(
+        p,
+        white,
+        j * 0.021,
+        0.056,
+        z,
+        0.022,
+        0.126 - 0.004 * j * j,
+        0.039,
+        0.01,
+      );
+      cap.rotation.y = j * 0.15;
     }
-    round(p, red, 0, 0.011, 0.13, 0.163, 0.113, 0.054, 0.024);
-    round(p, ink, 0, 0.018, 0.159, 0.09, 0.027, 0.005, 0.002);
-    round(p, piping, 0, 0.013, 0.163, 0.047, 0.005, 0.002, 0.001);
+    for (let j = 0; j < 3; j++)
+      round(
+        p,
+        white,
+        0,
+        0.009 - 0.033 * j,
+        0.124,
+        0.158 - 0.004 * j,
+        0.034,
+        0.05,
+        0.016,
+      );
+    round(p, ink, 0, 0.064, 0.14, 0.054, 0.021, 0.005, 0.002);
+    round(p, piping, 0, 0.064, 0.143, 0.034, 0.005, 0.002, 0.001);
     for (let y of [-0.093, -0.268]) {
+      const r = y > -0.15 ? 0.072 : 0.059;
       const pts = Array.from({ length: 32 }, (_, i) => [
-        0.081 * sin((TAU * i) / 32),
+        r * sin((TAU * i) / 32),
         y,
-        0.085 * cos((TAU * i) / 32),
+        (r + 0.01) * cos((TAU * i) / 32),
       ]);
-      tube(p, ink, pts, 0.012, true, 36);
-      round(p, grey, s * 0.085, y, 0, 0.01, 0.028, 0.055, 0.005);
+      tube(p, white, pts, 0.01, true, 36);
+      round(p, grey, s * (r + 0.009), y, 0, 0.01, 0.028, 0.055, 0.005);
     }
     pack(p);
   }
@@ -1275,10 +1382,10 @@ export function playerModel(
     hip,
     red,
     [
-      [0.016, 0, 0, 0.162, 0.111],
-      [0.086, 0, 0, 0.164, 0.113],
-      [0.145, 0, 0, 0.147, 0.107],
-      [0.177, 0, 0, 0.121, 0.089],
+      [0.016, 0, 0, 0.157, 0.107],
+      [0.068, 0, 0, 0.16, 0.108],
+      [0.103, 0, 0.006, 0.143, 0.094],
+      [0.135, 0, 0.011, 0.116, 0.073],
     ],
     undefined,
     44,
