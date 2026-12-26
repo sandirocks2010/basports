@@ -5,6 +5,30 @@
 
 This is a playable browser prototype with a full solo match loop and an experimental private-room host. The game uses IPL team names with original kit artwork, a live 3D menu and stylised procedural athletes. The supplied names appear as fantasy draft cards and scorecard entries. All 12 shirts use the roster surname and number. Ratings, jersey numbers and stadium characteristics are configurable gameplay data. They are not a verified historical database.
 
+## Fielding and commentary in 1.18
+
+A lime ring marks the single player chasing the shot. The bowler and keeper can field nearby balls. Watch the runner inset when taking a quick single. The defence can now attack either end. A keeper within reach can run to the stumps and remove the bails with the glove.
+
+In **Settings → Commentary**, select English, हिन्दी or Off. Turn off **Voice commentary** to keep captions only. Both menus save the same local preference and each room participant can choose independently. The spoken clips work offline. Captions cover extra outcomes and variations when there is no matching recording. Match replays do not repeat the call.
+
+## Match controls and replays in 1.17
+
+The shot buttons show your extra shortcut when assigned, otherwise the default key. Space plays Drive with the default selection, X plays Loft, C plays Ground, Z plays Block and Shift + Space plays Power. The defaults remain available after you add a shortcut. Open the gear on the match screen to change the camera, graphics, audio, touch controls, Auto replay and desktop shot shortcuts. Resume match returns to the same point.
+
+After a four, six or wicket, the celebration finishes and a 3.6-second replay plays at 0.4× speed. Use **Skip replay** or **Esc** to continue early. You can also switch off **Auto replay**. In a private room, opening Settings pauses both players. Skipping a replay is individual. When both skip, the match continues immediately.
+
+## Running in 1.16.1
+
+Both batters now match the chasing fielder’s running speed. Expect about three seconds per run. Holding **Shift** or **Sprint** gets both runners up to speed sooner on starts and turns. Watch the return timer before attempting a second run. Press **R** again to stop at the next crease.
+
+## Gameplay in 1.16
+
+Shots and fielding returns move 35% slower. The bowling speed, batting window, shot trajectory and boundary distances are unchanged. The running timer now reflects the longer return.
+
+On close returns to the keeper’s end, the incoming batter can dive and slide the bat over the crease. The runner commits to that final stride automatically. A throw that beats the grounded bat can still result in a run-out. The default camera shows the race at the crease. When bowled, the struck stump tips back and the two bails fall separately.
+
+The AI leaves deliveries it judges wide from its current stance. A wide adds an extra and does not count toward the over. A no-ball takes priority.
+
 ## Wicket celebrations in 1.15
 
 In **Player Studio**, select a bowler and press **Play Celebration**. Pat Cummins, Brett Lee, Sunil Narine and Harbhajan Singh use the new overhead sweep and fist pump. Jasprit Bumrah keeps his arms-spread celebration.
@@ -120,7 +144,7 @@ Ganguly's 3D head uses the supplied WebP as a texture. The intact source photo i
 | X / C / Z | Loft / ground / block instead of the regular shot | — |
 | Shift + Space | Power shot | — |
 | R | After a live hit, start running. Press R again to stop at the next crease | — |
-| Hold Shift | Sprint during a run | — |
+| Hold Shift | Accelerate faster from each crease | — |
 | V / Esc | Cycle views / pause | Cycle views / pause |
 
 **First ball tip** — Stay central, select Drive and wait through the run-up. Swing once, as the white marker enters green. Yellow gives a playable shot, red risks weak contact, and outside the coloured band you miss. The timing window narrows as the innings progresses. Even a well-timed swing must be within reach. For a single, start the run early and press R again before the first crossing. The timer shows when the return will arrive.

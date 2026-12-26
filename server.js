@@ -172,8 +172,10 @@ function connect(s) {
         r.g.introAt = Date.now();
         stage(r, "match", 0);
       } else if (r.g && r.seats.every((p) => p?.ws)) {
-        if (a.k === "pause") pause(r.g, now);
-        else if (a.serial !== r.g.serial || !action(r.g, a, now - lag, i))
+        if (a.k === "pause") {
+          if (typeof a.paused !== "boolean" || a.paused !== !!r.g.paused)
+            pause(r.g, now);
+        } else if (a.serial !== r.g.serial || !action(r.g, a, now - lag, i))
           return;
       } else return;
       if (r.ready.every(Boolean)) next(r);

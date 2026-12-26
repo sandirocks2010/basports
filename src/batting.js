@@ -1,5 +1,6 @@
 import { player, teams, rules } from "./roster.js";
 import { venues, clamp, rand, bat, field, striker, bowler } from "./common.js";
+import { legMs } from "./running.js";
 import { ballAt, chase } from "./physics.js";
 export function arrival(g) {
   return ((8.45 - g.z + 9) / g.d.v) * 1850;
@@ -19,6 +20,17 @@ export function windowMs(g) {
 }
 export const shotScale = (k) =>
   k === "block" ? 1.34 : k === "power" ? 0.87 : 1;
+// Stretch the travel clock, leaving the delivery, launch, bounce, catch
+// locations and boundary decisions in their original physical units.
+export const playSpeed = 0.65;
+export const bowledImpactMs = 190;
+export function lineCall(g, pos, end) {
+  const nb = (g.d.ty === "Full toss" && pos[1] > 1.04) || pos[1] > 1.96;
+  return {
+    nb,
+    wide: !nb && Math.abs(end[0]) > 1.02 && Math.abs(pos[0] - g.x) > 0.78,
+  };
+}
 export function resolve(g, now) {
   const d = g.d,
     p = striker(g),
@@ -29,12 +41,13 @@ export function resolve(g, now) {
     q = Math.abs(diff) / (windowMs(g) * shotScale(g.shot?.type)),
     dx = Math.abs(x - g.x),
     k = g.shot?.type,
-    wide = Math.abs(end[0]) > 1.02 && dx > 0.78,
-    nb = (d.ty === "Full toss" && y > 1.04) || y > 1.96;
+    { wide, nb } = lineCall(g, pos, end);
   const hit = k && q < 1 && dx < 0.8 && y < 1.96;
   let result = { r: 0, out: "", path: [pos, end, ballAt(d, 12.8)], who: -1 },
     timing = !k
-      ? "Missed"
+      ? g.leaveWide && wide
+        ? "Left alone"
+        : "Missed"
       : q < 0.32
         ? "Perfect"
         : q < 0.65
@@ -134,17 +147,26 @@ export function resolve(g, now) {
     !(g.target && g.runs + total >= g.target);
   const travel = (result.pickup || 0.4) + (live ? result.back : 0);
   g.duration = hit
-    ? Math.max(live ? 1470 : 920, Math.min(5200, travel * 680)) + 90
-    : result.r
-      ? 1440
-      : 540;
+    ? Math.max(live ? 1470 : 920, Math.min(5200, travel * 680)) / playSpeed + 90
+    : result.out === "Bowled"
+      ? bowledImpactMs + 920
+      : result.r
+        ? legMs()
+        : 540;
+  if (result.pursuit) {
+    // Retain absolute collection time when a change of end shortens a throw.
+    const pursuit = g.res.pursuit;
+    pursuit.scale = (g.duration - 90) / travel;
+    pursuit.collect = 90 + result.pickup * pursuit.scale;
+  }
   if (live) {
     const auto = !g.opts.online && g.side === 1;
-    const possible = clamp(Math.floor((g.duration - 140) / 1540), 0, 3);
+    const runTime = legMs(result.chaseSpeed);
+    const possible = clamp(Math.floor((g.duration - 140) / runTime), 0, 3);
     const risk =
       auto &&
       possible < 3 &&
-      (possible + 1) * 1540 - g.duration < 240 &&
+      (possible + 1) * runTime - g.duration < 240 &&
       Math.random() < 0.4;
     g.run = {
       count: 0,

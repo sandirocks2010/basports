@@ -6,6 +6,26 @@ Three.js renders a live WebGL 2 scene. JavaScript ES modules keep the previous B
 
 The physics model uses a parabolic delivery under gravity, a pitch restitution coefficient, lateral swing or post-bounce turn, a timing and reach test at the bat plane, and a sampled shot path with drag, ground friction and bounce. Delivery time is stretched for playability. Bat animation uses the calculated contact sample. This is an arcade collision model with tolerances, not a rigid-body bat simulation. Fielders compete to intercept using distance, height and reaction time. A return clock determines whether a run was completed. The match engine commits the result once, then transitions through the celebration, over, innings break or final scorecard.
 
+## Fielding and commentary in 1.18
+
+The physics solver assigns one pursuer to each shot. Nonnegative indices retain their field editor positions. The bowler and wicketkeeper use indices −2 and −3. The solver keeps the outbound path separate from the return and records the actual travel and collection times. The legacy path reader remains available for saved games.
+
+The shared running clock locks a plan at pickup, using the runners’ current leg and their projected time to either crease. Each plan carries absolute release and arrival offsets in milliseconds from the play start. The host includes the decision in the running log for action replays. The live view, projected HUD and replay all read the same clock. The wicket end and number of completed crossings determine the dismissed player. A stored dive is always toward the keeper.
+
+The commentary module selects local recordings and captions using delivery sequence, phase and confirmed results. Audio uses the existing Web Audio context with a nine-clip cache. Settings, language selection, mute and commentary history stay on each device. No audio data travels through room messages. To add a call, add corresponding caption entries, MP3 assets and imports in voices.js, then reference their index in commentary.js.
+
+## Action replay in 1.17
+
+The host keeps the result active for the celebration plus up to 3,600 ms of replay. The skip bit mask records each seat independently. The client draws a temporary flight or play view from the resolved path with the original batter IDs, the same contact timestamp, and runner snapshots from input changes. A replay cannot call the scoring engine. Camera cuts affect only that render. The match clock, including replay progress, stops while paused. Old saves without replay metadata still complete on their original schedule.
+
+## Running pace in 1.16.1
+
+The fielding solver stores the collecting fielder’s speed in metres per second on the shot result. Both runners use that speed across the 18.06 m trip. Normal acceleration takes 350 ms and sprint acceleration takes 90 ms. The running overlay, AI calls, direct-hit decision and dive share the same clock. Byes and old results without a recorded fielder use 6 m/s. The ball playback multiplier remains independent.
+
+## Return and wicket timing in 1.16
+
+The shared batting module applies the playback multiplier to the post-contact travel window. `throwTimes` defines the collection and release fractions for both simulation and rendering. The match host and the projected client state use `advance` to determine the threatened leg and the time of a grounded crossing. `src/crease.js` uses those times to drive the reaching hand, slide, bat and recovery, and uses `bowledImpactMs` for ball deflection and the wicket. The audio cue shares that timestamp. AI batting and adjudication use `lineCall` before and after the shot decision. Run `npm test` for the simulation and rig checks.
+
 ## Bowler reactions in 1.15
 
 The match and Player Studio both select the animation with `bowlerCelebration` in `src/celebrations.js`. The default for a bowler is `pump`. Register future signature animations there before the fallback. The match calls `wicketAnimation` only for credited dismissals in the result phase. The player rig in `src/player-model.js` creates articulated hands on first use, then `deliveryPose` restores the original grip and face. The motion tracks in `src/wicket.js` map reference seconds to the shared result clock. The supplied video is not bundled.

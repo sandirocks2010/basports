@@ -1,6 +1,6 @@
 import { player, teams, rules } from "./roster.js";
 import { venues, clamp, rand, bat, field, striker, bowler } from "./common.js";
-import { arrival } from "./batting.js";
+import { arrival, lineCall } from "./batting.js";
 import { types, deliver } from "./bowling.js";
 import { ballAt } from "./physics.js";
 export function aiDelivery(g, now) {
@@ -27,8 +27,14 @@ export function aiDelivery(g, now) {
   deliver(g, now, rand() * (0.23 - 0.02 * b - 0.027 * g.opts.level));
 }
 export function aiShot(g) {
-  const c = ballAt(g.d, 8.45),
-    level = g.opts.level,
+  // Judge the line from the current guard, before stepping toward the ball.
+  // A leave has no shot timestamp and stays eligible for an extra.
+  const c = ballAt(g.d, 8.45 - g.z);
+  if (lineCall(g, c, ballAt(g.d, 10.06)).wide) {
+    g.leaveWide = true;
+    return;
+  }
+  const level = g.opts.level,
     b = g.balls % 6;
   let risk =
     (g.target ? (g.target - g.runs) / (g.opts.overs * 6 - g.balls) : 1.46) +

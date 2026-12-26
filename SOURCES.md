@@ -20,3 +20,7 @@ The [2026 team overview](https://timesofindia.indiatimes.com/sports/cricket/ipl/
 ## Playing surface in 1.13
 
 The original generated grass and clay material in `src/wicket-square.webp` is embedded in the offline game. The reference photos informed its colours and wear. The game draws its own chalk markings, mowing patterns and fine grass shading in `src/ground.js`.
+
+## Commentary in 1.18
+
+The English and Hindi calls are original, generated sports commentary. The Hindi voice is fictional. No broadcast commentary samples were used. The game embeds the edited clips in its offline build.

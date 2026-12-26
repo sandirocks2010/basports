@@ -16,7 +16,8 @@ import { arrival, windowMs, resolve } from "./batting.js";
 import { aiDelivery, aiShot } from "./ai.js";
 import { fieldError, pp, placedField, preset } from "./field.js";
 export { pp, preset, fieldError };
-import { finishRuns, runCommand } from "./running.js";
+import { advance, finishRuns, runCommand } from "./running.js";
+import { captureReplay, recordRun, replayDelay } from "./replay.js";
 export function start(opts, sides, first = 0) {
   let g = { opts, sides, side: first, target: 0, serial: 0 };
   innings(g);
@@ -103,8 +104,11 @@ function ready(g, manual = false) {
     pace: bowler(g).style === "Pace" ? 134 : 86,
     type: types(bowler(g))[0],
     shot: null,
+    leaveWide: false,
     bend: 0,
     run: null,
+    runLog: null,
+    replay: null,
     d: null,
     res: null,
     at: 0,
@@ -121,7 +125,19 @@ export function action(g, a, now, side = 0) {
     delete g.introAt;
     return true;
   }
-  if (batting && phase === "play") return runCommand(g, a, now - g.at);
+  if (phase === "result" && a.k === "skipReplay" && g.replay) {
+    const flag = g.opts.online ? 1 << side : 3;
+    if (g.replay.skipped & flag) return false;
+    g.replay.skipped |= flag;
+    return true;
+  }
+  if (batting && phase === "play") {
+    if (!g.run || !["run", "sprint"].includes(a.k)) return false;
+    if (!g.runLog) recordRun(g);
+    const changed = runCommand(g, a, now - g.at);
+    if (changed) recordRun(g);
+    return changed;
+  }
   if (a.k === "next" && phase === "break") {
     g.side = 1 - g.side;
     innings(g);
@@ -201,7 +217,10 @@ export function action(g, a, now, side = 0) {
   return false;
 }
 export function settle(g, now) {
+  if (g.run && !g.runLog) recordRun(g);
   finishRuns(g);
+  g.replay = captureReplay(g);
+  if (g.res.out !== "Run out") g.runLog = null;
   let a = g.res,
     b = g.stats[g.on],
     f = g.fig[g.bw];
@@ -218,7 +237,8 @@ export function settle(g, now) {
   } else if (a.extra === "No ball") g.free = true;
   if (a.out) {
     g.w++;
-    const offOut = a.out === "Run out" && a.r % 2 === 0;
+    const offOut =
+      a.out === "Run out" && (a.r % 2 === 0) !== (a.wicketEnd === -1);
     g.stats[offOut ? g.off : g.on].out = a.out;
     if (a.out !== "Run out") f.w++;
     if (g.w < rules.wickets) g[offOut ? "off" : "on"] = bat(g).xi[g.w + 1];
@@ -251,7 +271,7 @@ export function tick(g, now) {
   if (g.paused) return false;
   let t = now - g.at;
   if (g.phase === "flight") {
-    if (!g.opts.online && g.side === 1 && !g.shot && t > 0) {
+    if (!g.opts.online && g.side === 1 && !g.shot && !g.leaveWide && t > 0) {
       aiShot(g);
       return true;
     }
@@ -263,6 +283,17 @@ export function tick(g, now) {
       resolve(g, now);
       return true;
     }
+  }
+  if (
+    g.phase === "play" &&
+    g.run &&
+    !g.run.plan &&
+    t >= g.res.pursuit?.collect
+  ) {
+    if (!g.runLog) recordRun(g);
+    advance(g, g.res.pursuit.collect);
+    recordRun(g);
+    if (t <= g.duration) return true;
   }
   if (g.phase === "play" && t > g.duration) {
     settle(g, now);
@@ -277,7 +308,7 @@ export function tick(g, now) {
       isDhoni(g) ||
       isJerseyWave(g) ||
       isSalute(g)
-        ? celebrationMs
+        ? celebrationMs + replayDelay(g)
         : g.target &&
             (g.runs >= g.target ||
               g.w >= rules.wickets ||

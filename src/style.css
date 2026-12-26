@@ -1620,17 +1620,27 @@ select option {
 }
 
 .studioCard .bumrahPlay {
-  width:100%;
-  margin-top:.55em;
-  background:#101f42ed;
-  border-color:#b9d2ff70;
-  color:white;
+  width: 100%;
+  margin-top: 0.55em;
+  background: #101f42ed;
+  border-color: #b9d2ff70;
+  color: white;
 }
-.studioCard .bumrahPlay svg {color:var(--lime)}
-@media(max-height:560px) and (orientation:landscape){
- .studioCard:has(.bumrahPlay) h2 {font-size:6.4vh;margin:.18em 0}
- .studioCard:has(.bumrahPlay) > button {min-height:0;padding:.57em .3em}
- .studioCard:has(.bumrahPlay) .switcher {margin:.38em 0}
+.studioCard .bumrahPlay svg {
+  color: var(--lime);
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .studioCard:has(.bumrahPlay) h2 {
+    font-size: 6.4vh;
+    margin: 0.18em 0;
+  }
+  .studioCard:has(.bumrahPlay) > button {
+    min-height: 0;
+    padding: 0.57em 0.3em;
+  }
+  .studioCard:has(.bumrahPlay) .switcher {
+    margin: 0.38em 0;
+  }
 }
 
 /* Match setup, keyboard options and the field editor */
@@ -1856,6 +1866,211 @@ select option {
   pointer-events: none;
   border: 3px solid #0575ff;
   border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 11%, #006aff 13% 25%, #0e8eff52 28%);
-  box-shadow: 0 0 0 1.5px #ebfcff, 0 1px 5px 2px #071948aa, inset 0 0 0 1px #80eaff;
+  background: radial-gradient(
+    circle,
+    #fff 0 11%,
+    #006aff 13% 25%,
+    #0e8eff52 28%
+  );
+  box-shadow:
+    0 0 0 1.5px #ebfcff,
+    0 1px 5px 2px #071948aa,
+    inset 0 0 0 1px #80eaff;
+}
+
+/* In-match controls and action replay */
+.game .mini.matchGear {
+  width: auto;
+  padding-inline: 0.85em;
+  gap: 0.45em;
+  color: #ffdb92;
+  border-color: #fcce70a8;
+}
+.game .shots button {
+  width: 12.4em;
+  min-height: 2.35em;
+  font-size: 1em;
+}
+.game .shots .shotKey {
+  color: #ffcf7d;
+}
+.keyDash {
+  color: #fffc;
+}
+.game .shots button:hover {
+  background: #512b91;
+}
+.matchPrefs {
+  width: 32em;
+  background: #161625f7;
+}
+.matchPrefs .choices {
+  flex-wrap: wrap;
+  gap: 0.32em;
+}
+.matchPrefs .choices button {
+  flex: 1 0 auto;
+  padding: 0.55em 0.5em;
+}
+.matchPrefs > label {
+  margin: 0.78em 0 0.4em;
+}
+.matchPrefs .range {
+  margin-top: 0.5em;
+}
+.matchPrefs .cta {
+  background: #ffcc72;
+  border: 0;
+}
+.matchPrefs header {
+  margin-bottom: 0.7em;
+  padding-bottom: 0.6em;
+}
+.replayBar {
+  position: absolute;
+  bottom: var(--lift);
+  left: 3vw;
+  right: 3vw;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+}
+.replayBar > div {
+  display: flex;
+  background: #121221ed;
+  border-radius: 6px;
+  overflow: hidden;
+  align-items: center;
+  box-shadow: 0 3px 20px #15101c44;
+}
+.replayBar b {
+  background: #6028c7;
+  padding: 0.5em 0.75em;
+  font: italic 900 1.35em var(--cond);
+  letter-spacing: 0.06em;
+}
+.replayBar span {
+  padding-inline: 1em;
+}
+.replayBar em {
+  color: #ffcc72;
+  font-style: normal;
+  margin-left: 0.48em;
+}
+.replayBar button {
+  background: #10111dea;
+  min-height: 2.8em;
+  gap: 0.36em;
+}
+.replayBar button span {
+  padding: 0;
+}
+.replayBar > i {
+  position: absolute;
+  bottom: -0.48em;
+  width: 100%;
+  background: #10111d88;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+#replayProgress {
+  display: block;
+  height: 100%;
+  background: #ffcc72;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+@media (max-width: 1100px) {
+  .game .ticker {
+    max-width: 29vw;
+  }
+  .game .shots button {
+    font-size: 0.94em;
+  }
+}
+@media (max-width: 900px) {
+  .game .mini.matchGear {
+    width: 2.55em;
+    padding: 0;
+  }
+  .matchGear span {
+    display: none;
+  }
+  .game .ticker {
+    max-width: 25vw;
+  }
+  .game .shots button {
+    width: 11.5em;
+    min-height: 2.5em;
+  }
+}
+@media (orientation: portrait) {
+  .game .ticker {
+    max-width: 43vw;
+  }
+  .game .shots button {
+    width: 8.3em;
+    min-height: 3.45em;
+    line-height: 1.1;
+  }
+  .game .shots .shotKey {
+    display: block;
+    margin-bottom: 0.18em;
+  }
+  .game .keyDash {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .replayBar {
+    left: 2vw;
+    right: 2vw;
+    font-size: 12px;
+  }
+  .replayBar span,
+  .replayBar b,
+  .replayBar button {
+    padding-inline: 0.54em;
+  }
+}
+@media (max-width: 680px) and (orientation: landscape) {
+  .game:has(.shots) .ticker {
+    max-width: 20vw;
+    font-size: 10px;
+    padding: 0.3em;
+  }
+}
+
+.game #commentary {
+  position: absolute;
+  top: calc(var(--gap) + 3.25em);
+  left: 3vw;
+  background: #10101eeb;
+  color: #fff;
+  padding: 0.55em 0.85em;
+  border-left: 3px solid var(--lime);
+  border-radius: 5px;
+  max-width: 36vw;
+  line-height: 1.35;
+  font-size: clamp(14px, 1.15vw, 20px);
+  text-shadow: 0 1px 2px #0009;
+  pointer-events: none;
+}
+.game #commentary[lang="hi"] {
+  font-family: "Nirmala UI", "Noto Sans Devanagari", sans-serif;
+}
+@media (max-height: 520px) {
+  .game #commentary {
+    font-size: 12px;
+    top: calc(var(--gap) + 3.7em);
+    padding: 0.36em 0.6em;
+  }
+}
+@media (orientation: portrait) {
+  .game #commentary {
+    max-width: 58vw;
+    top: calc(var(--gap) + 4.2em);
+    font-size: 13px;
+  }
 }

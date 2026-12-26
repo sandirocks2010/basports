@@ -28,10 +28,11 @@ import {
   wicketAnimation,
 } from "./celebrations.js";
 import { celebration, celebrations } from "./celebrations.js";
-import { advance } from "./running.js";
+import { divePose, bowledBall, wicketPose } from "./crease.js";
+import { advance, runLength, byeProgress } from "./running.js";
 import { guard, stance } from "./stance.js";
 import { pose, signal, grip } from "./animation.js";
-import { cameraPose, pitchMarker } from "./camera.js";
+import { cameraPose, pitchMarker, highlightCamera } from "./camera.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -433,13 +434,20 @@ export function world(canvas, initialLow = innerWidth < 900) {
   for (let i of [-1, 1]) {
     const st = group(pitch, 0, 0, i * 10.06);
     sticks.push(st);
+    st.userData.posts = [];
+    st.userData.bails = [];
     for (let x of [-0.105, 0, 0.105]) {
-      cyl(st, "#211953", x, 0.366, 0, 0.021, 0.732).castShadow = true;
+      const post = group(st, x, 0, 0);
+      st.userData.posts.push(post);
+      cyl(post, "#211953", 0, 0.366, 0, 0.021, 0.732).castShadow = true;
       for (const y of [0.08, 0.39, 0.595, 0.693])
-        cyl(st, white, x, y, 0, 0.022, 0.013);
+        cyl(post, white, 0, y, 0, 0.022, 0.013);
     }
-    for (const x of [-0.056, 0.056])
-      box(st, white, x, 0.746, 0, 0.115, 0.025, 0.024).castShadow = true;
+    for (const x of [-0.056, 0.056]) {
+      const bail = box(st, white, x, 0.746, 0, 0.115, 0.025, 0.024);
+      bail.castShadow = true;
+      st.userData.bails.push(bail);
+    }
   }
   const ad = texture(1024, 64, (c) => {
     c.fillStyle = "#1e22a6";
@@ -716,6 +724,8 @@ export function world(canvas, initialLow = innerWidth < 900) {
       }),
     ),
   );
+  const selected = ring(game, flat("#d2ff3e"), 0.51, 0.039, 0.045);
+  selected.visible = false;
   const bs = oval(game, "#203414", 0, 0.028, 0, 0.1, 0.006, 0.1);
   let squadGroup,
     players = [],
@@ -745,6 +755,7 @@ export function world(canvas, initialLow = innerWidth < 900) {
   }
   function draw(t, g, now, view, side, custom, show, low) {
     let aspect = innerWidth / innerHeight;
+    selected.visible = false;
     if (star) star.root.visible = false;
     if (
       cam.aspect !== aspect ||
@@ -1120,8 +1131,19 @@ export function world(canvas, initialLow = innerWidth < 900) {
             ? 1
             : 0;
       let r = { ...g.run };
-      if (play && g.run) advance({ ...g, run: r }, dt);
-      const trips = g.run ? r.count + r.fraction : a?.r === 1 ? frac : 0;
+      const fieldView = { ...g, run: g.run ? r : null };
+      if (play && g.run) advance(fieldView, dt);
+      const fieldFrac =
+        play && a.pursuit
+          ? clamp((dt - 90) / (fieldView.duration - 90), 0, 1)
+          : frac;
+      const trips = g.run
+        ? r.count + r.fraction
+        : a?.r === 1
+          ? play
+            ? byeProgress(dt)
+            : 1
+          : 0;
       const runs = 1 - Math.abs((trips % 2) - 1),
         direction = Math.floor(trips) % 2;
       const moving = play && (r.active || (trips > 0 && trips % 1 !== 0));
@@ -1129,11 +1151,12 @@ export function world(canvas, initialLow = innerWidth < 900) {
       const shift = smooth(trips, 0, 0.18);
       // Follow authoritative movement with a short, distance-limited weight transfer.
       const sample = flight ? ballAt(g.d, 8.45 - g.z) : play ? a.path[0] : null;
-      const wide = sample
-        ? clamp(sample[0] - g.x, -0.8, 0.8) *
-          0.31 *
-          smooth(Math.abs(sample[0] - g.x), 0.25, 0.72)
-        : 0;
+      const wide =
+        sample && !g.leaveWide
+          ? clamp(sample[0] - g.x, -0.8, 0.8) *
+            0.31 *
+            smooth(Math.abs(sample[0] - g.x), 0.25, 0.72)
+          : 0;
       const reach =
         wide *
         (flight
@@ -1165,7 +1188,7 @@ export function world(canvas, initialLow = innerWidth < 900) {
       b.root.position.set(
         (feet.x - b.hand * 0.313) * (1 - shift) - shift * 0.7,
         0,
-        9.03 - feet.z * (1 - shift) - runs * 18.06,
+        runLength / 2 - feet.z * (1 - shift) - runs * runLength,
       );
       b.root.rotation.y = direction && moving ? 0 : pi;
       pose(
@@ -1182,9 +1205,20 @@ export function world(canvas, initialLow = innerWidth < 900) {
           });
         else guard(b, t, g, dt, at, null);
       }
-      n.root.position.set(-3.25 + shift * 2, 0, -9.03 + runs * 18.06);
+      n.root.position.set(
+        -3.25 + shift * 2,
+        0,
+        -runLength / 2 + runs * runLength,
+      );
       n.root.rotation.y = moving && direction ? pi : 0;
       pose(n, t, moving ? 0.9 : 0);
+      const diving = r.dive && (play || res);
+      const runner = diving && (r.dive.leg % 2 ? b : n);
+      if (diving) {
+        const elapsed = play ? 0 : dt;
+        if (res) pose(runner, t, 0.9 * (1 - smooth(dt, 340, 1030)));
+        divePose(runner, r.dive, play ? dt : g.duration + dt, elapsed);
+      }
       const spin = flight ? g.d.spin : bowler(g).style !== "Pace";
       const deliveryTime = flight
         ? dt
@@ -1208,10 +1242,37 @@ export function world(canvas, initialLow = innerWidth < 900) {
       u.elbows.forEach((o) => (o.rotation.x = 0.18));
       if (res) signal(u, a, t);
       let fieldState = null;
+      const chase = (player, start) =>
+        fieldPlay(
+          player,
+          start,
+          fieldView,
+          fieldFrac,
+          reception.glove,
+          r.direct,
+        );
+      const pursuit = a?.pursuit;
+      selected.visible = !!(
+        play &&
+        pursuit &&
+        dt >= 90 &&
+        dt <= (r.plan?.release ?? g.duration)
+      );
+      if (
+        (play || res) &&
+        pursuit &&
+        pursuit.role !== "field" &&
+        !(res && pursuit.role === "bowler" && celebrate)
+      ) {
+        fieldState = chase(
+          pursuit.role === "keeper" ? keep : w,
+          pursuit.origin,
+        );
+      }
       fs.forEach((p, i) => {
         const start = g.fielders[i];
         if ((play || res) && a.who === i && a.stop) {
-          fieldState = fieldPlay(p, start, g, frac, reception.glove, r.direct);
+          fieldState = chase(p, start);
         } else {
           p.root.position.set(...start);
           p.root.rotation.y = Math.atan2(-start[0], 8 - start[2]);
@@ -1219,13 +1280,23 @@ export function world(canvas, initialLow = innerWidth < 900) {
           p.elbows.forEach((o) => o.rotation.set(-0.12, 0, 0));
         }
       });
+      if (selected.visible) {
+        const actor =
+          pursuit.role === "keeper"
+            ? keep
+            : pursuit.role === "bowler"
+              ? w
+              : fs[a.who];
+        selected.position.set(
+          actor.root.position.x,
+          0.039,
+          actor.root.position.z,
+        );
+      }
       rope.scale.setScalar(venues[g.opts.venue][2] / 67);
-      sticks[1].rotation.x =
-        res &&
-        (["Bowled", "Hit wicket"].includes(a.out) ||
-          (a.out === "Run out" && r.direct))
-          ? 1.32
-          : 0;
+      const far = a?.wicketEnd === -1 || r.plan?.end === -1;
+      wicketPose(sticks[0], g, dt, far && r.direct, -1);
+      wicketPose(sticks[1], g, dt, !far && r.direct);
       function point(lag) {
         if (flight) {
           let z = -9 + clamp(((dt - lag) / 1850) * g.d.v, 0, 17.45 - g.z);
@@ -1233,7 +1304,18 @@ export function world(canvas, initialLow = innerWidth < 900) {
           return V(...ballAt(g.d, z));
         }
         if (play || res) {
-          const u = clamp(frac - lag / g.duration, 0, 1);
+          if (a.out === "Bowled")
+            return bowledBall(g, (res ? g.duration : dt) - lag);
+          // Byes follow the running clock, but the missed ball still
+          // travels past the keeper at its original speed.
+          const u =
+            !a.hit && a.r === 1
+              ? clamp((dt - lag) / 1440, 0, 1)
+              : clamp(
+                  fieldFrac - lag / (fieldView.duration - (a.hit ? 90 : 0)),
+                  0,
+                  1,
+                );
           if (fieldState) return fieldBall(a, fieldState, u);
           if (reception.collect) {
             if (u < 0.44)
@@ -1261,8 +1343,8 @@ export function world(canvas, initialLow = innerWidth < 900) {
         o.visible =
           (play &&
             (!fieldState ||
-              frac < fieldState.grab ||
-              (fieldState.live && frac > fieldState.release))) ||
+              fieldFrac < fieldState.grab ||
+              (fieldState.live && fieldFrac > fieldState.release))) ||
           (flight && dt > 0);
         if (!o.visible) return;
         const tail = point((i + 1) * (play ? 13 : 7)),
@@ -1311,6 +1393,29 @@ export function world(canvas, initialLow = innerWidth < 900) {
       let cp = cameraPose(v, g, dt, ball, b, w, actor, !batting, aspect);
       if (event?.camera) cp = event.camera(cp, actor, dt / 1000);
       ({ eye, focus, fov } = cp);
+      // Auto cuts to the threatened crease. Respect manual camera selection.
+      if (view === "Auto" && play && a.out === "Bowled") {
+        id = "crease";
+        focus = V(0, 0.56, 10.3);
+        fov = 37;
+        const dist = Math.max(3.55, 3.95 / aspect);
+        eye = focus
+          .clone()
+          .add(
+            V(
+              (b.root.position.x < 0 ? 1 : -1) * dist,
+              0.24 * dist,
+              -0.35 * dist,
+            ),
+          );
+      } else if (view === "Auto" && diving && (play || dt < 340)) {
+        id = "crease";
+        const z = runner.root.position.z;
+        focus = V(-0.42, 0.76, Math.min(9.3, (z + 10.86) * 0.5));
+        fov = 43;
+        const dist = Math.max(6.8, (13.7 - z) / (0.72 * aspect));
+        eye = focus.clone().add(V(-dist, 0.31 * dist, -0.09 * dist));
+      }
       if (wicket === "pump") {
         ({ eye, focus, fov } = pumpCamera(w, dt / 1000, aspect));
         id = "pump";
@@ -1387,6 +1492,18 @@ export function world(canvas, initialLow = innerWidth < 900) {
         fov = 39;
         keep.root.visible = false;
       }
+      if (g.replayAngle) {
+        ({ eye, focus, fov } = highlightCamera(
+          g.replayAngle,
+          ball,
+          b,
+          g,
+          aspect,
+        ));
+        id = "replay";
+        aim.visible = false;
+        keep.root.visible = true;
+      }
       if (celebrate || id === "salute")
         crowd.position.y = Math.sin(t * 12) * 0.34;
     }
@@ -1411,11 +1528,15 @@ export function world(canvas, initialLow = innerWidth < 900) {
     if (
       (g && ["ready", "meter", "flight"].includes(g.phase) && prev !== id) ||
       tele ||
+      id === "replay" ||
+      prev === "replay" ||
       id === "venue" ||
       prev === "venue" ||
       prev === "End on" ||
       id === "salute" ||
       id === "studiosalute" ||
+      id === "crease" ||
+      prev === "crease" ||
       id === "pump" ||
       prev === "pump" ||
       id === "studiopump" ||

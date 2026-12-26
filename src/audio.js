@@ -1,3 +1,4 @@
+import { clips } from "./voices.js";
 import crowdRecording from "./crowd.mp3";
 import { stadium } from "./crowd.js";
 import recording from "./celebration.mp3";
@@ -31,6 +32,7 @@ let ac, noise, bed, music, fx, crowd, active;
 let currentScene = "home";
 export function audioScene(id) {
   currentScene = id;
+  if (id !== "play" || document.hidden) stopVoice();
   crowd?.scene(id, document.hidden);
 }
 document.addEventListener("visibilitychange", () => audioScene(currentScene));
@@ -40,12 +42,15 @@ function decode(url) {
 }
 export function volumes(v) {
   if (!ac) return;
+  if (v.mute || v.voice === false) stopVoice();
   bed.gain.setTargetAtTime(
     v.mute ? 0 : v.crowd * 0.00155,
     ac.currentTime,
     0.015,
   );
-  music.gain.value = v.mute ? 0 : v.music * 0.002;
+  music.gain.value = v.mute
+    ? 0
+    : v.music * 0.002 * (speaking?.source?.buffer ? 0.3 : 1);
   fx.gain.value = v.mute ? 0 : v.fx * 0.0025;
   if (active) active.volume = music.gain.value * 4;
 }
@@ -138,5 +143,67 @@ export function sound(type, file) {
       active.volume = music.gain.value * 4;
       active.play().catch(tune);
     } else tune();
+  }
+}
+
+// Decode a small rotating set on demand. Short speech clips share the
+// existing audio context, and briefly lower the celebration track.
+
+const cache = new Map();
+let speaking;
+export function stopVoice() {
+  const old = speaking;
+  speaking = null;
+  if (!old) return;
+  if (old.source?.buffer) old.source.stop();
+  music.gain.setTargetAtTime(
+    old.prefs.mute ? 0 : old.prefs.music * 0.002,
+    ac.currentTime,
+    0.06,
+  );
+}
+export async function speak(call, prefs) {
+  stopVoice();
+  if (
+    !ac ||
+    prefs.mute ||
+    prefs.voice === false ||
+    document.hidden ||
+    call?.id == null
+  )
+    return;
+  const key = call.lang + call.id;
+  const entry = (speaking = { prefs });
+  try {
+    if (!cache.has(key)) {
+      if (cache.size >= 9) cache.delete(cache.keys().next().value);
+      cache.set(key, decode(clips[key]));
+    }
+    const buffer = await cache.get(key);
+    if (speaking !== entry || document.hidden || currentScene !== "play")
+      return;
+
+    const source = (entry.source = ac.createBufferSource());
+    source.buffer = buffer;
+    const gain = ac.createGain();
+    gain.gain.value = 0.73;
+    source.connect(gain).connect(ac.destination);
+    music.gain.setTargetAtTime(prefs.music * 0.0006, ac.currentTime, 0.045);
+    source.onended = () => {
+      if (speaking === entry) {
+        speaking = null;
+        music.gain.setTargetAtTime(
+          prefs.mute ? 0 : prefs.music * 0.002,
+          ac.currentTime,
+          0.08,
+        );
+      }
+      gain.disconnect();
+      source.disconnect();
+    };
+    source.start();
+  } catch {
+    cache.delete(key);
+    if (speaking === entry) stopVoice();
   }
 }

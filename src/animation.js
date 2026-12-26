@@ -69,6 +69,7 @@ export function pose(p, t, run = 0, celebrate = 0) {
     p.blade.position.set(-0.066, 0.167, 0.455);
     p.blade.rotation.set(2.82, 0, 0.34 + Math.sin(t * 3) * 0.075);
     if (run) {
+      p.elbows[0].quaternion.identity();
       p.body.rotation.y = 0.05;
       p.head.rotation.y = 0;
       p.blade.position.set(0.35, 0.04, 0.3);

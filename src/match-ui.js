@@ -1,8 +1,16 @@
 import { venues, striker, field } from "./common.js";
 import { pool } from "./roster.js";
 import { fieldError, preset, pp, deep } from "./field.js";
-const names = ["Drive", "Loft", "Ground", "Block", "Power"],
+export const names = ["Drive", "Loft", "Ground", "Block", "Power"],
   defaults = ["Space", "X", "C", "Z", "Shift + Space"];
+export function shotLabel(i, keys) {
+  return (
+    '<b class="shotKey">' +
+    (keys[i] || defaults[i]) +
+    '</b><span class="keyDash"> – </span>' +
+    names[i]
+  );
+}
 export function binding(e) {
   const key = e.key.toLowerCase();
   if (

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
+import { fieldSpeed } from "../src/running.js";
 import { runUpMs } from "../src/bowling.js";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const code = buildSync({
   stdin: {
     contents:
-      'export {fistPump,pumpCamera} from "./wicket.js";export {PerspectiveCamera} from "three";export {fieldPlay,fieldBall,keeperPose} from "./fielding.js";export {bumrahTexture} from "./bumrah-head.js";export {bumrahWicket} from "./bumrah.js";export {wave} from "./wave.js";export {batRaise} from "./dhoni.js";export {person} from "./scene.js";export {Group,Vector3} from "three";export {stance} from "./stance.js";export {pose} from "./animation.js";export {teams,ballAt} from "./game.js";export {deliveryPose,inHand} from "./delivery.js";',
+      'export {divePose} from "./crease.js";export {fistPump,pumpCamera} from "./wicket.js";export {PerspectiveCamera} from "three";export {fieldPlay,fieldBall,keeperPose} from "./fielding.js";export {bumrahTexture} from "./bumrah-head.js";export {bumrahWicket} from "./bumrah.js";export {wave} from "./wave.js";export {batRaise} from "./dhoni.js";export {person} from "./scene.js";export {Group,Vector3} from "three";export {stance} from "./stance.js";export {pose} from "./animation.js";export {teams,ballAt} from "./game.js";export {deliveryPose,inHand} from "./delivery.js";',
     resolveDir: fileURLToPath(new URL("../src/", import.meta.url)),
   },
   bundle: true,
@@ -430,4 +431,36 @@ test("Wicket pump sweeps down, closes into a fist and resets before the next bal
     assert.equal(p.pumpHands, hands);
     assert.ok(!p.shout.visible);
   }
+});
+
+test("The diving batter keeps the handle in the glove and grounds the blade behind the crease", () => {
+  const p = build("bat");
+  const { divePose } = mod.exports;
+  for (const hand of [-1, 1])
+    for (const speed of [fieldSpeed(70) / 1000, fieldSpeed(99) / 1000]) {
+      p.hand = hand;
+      const d = {
+        speed,
+        finish: 3000,
+        takeoff: 3000 - 5.2 / speed,
+        groundAt: 3000 - 1.8 / speed,
+      };
+      for (let i = 0; i <= 20; i++) {
+        const t = d.takeoff + ((d.groundAt - d.takeoff) * i) / 20;
+        pose(p, t / 1000, 0.9);
+        divePose(p, d, t);
+        const toe = p.blade.localToWorld(new Vector3(0, 0.788, 0.026));
+        const grip = p.gloves[1].getWorldPosition(new Vector3());
+        assert.ok(
+          grip.distanceTo(p.blade.getWorldPosition(new Vector3())) < 1e-5,
+        );
+        assert.ok(toe.y >= -1e-5);
+        if (i === 20) {
+          checkRig(p);
+          assert.ok(toe.z > 8.84 && toe.y < 0.005);
+          assert.ok(p.head.getWorldPosition(new Vector3()).y > 0.17);
+          assert.ok(p.gloves[0].getWorldPosition(new Vector3()).y > 0.08);
+        }
+      }
+    }
 });

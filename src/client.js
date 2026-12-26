@@ -1,10 +1,17 @@
+import { commentator } from "./commentary.js";
+
+const commentary = commentator();
+let lastCall;
 import {
   binding,
   bindings,
   keyMenu,
+  names as shotNames,
+  shotLabel,
   editField,
   runOverlay,
 } from "./match-ui.js";
+import { replayTime, replayFrame, replayMs, replayRate } from "./replay.js";
 import { movement, runUpMs, stepMs } from "./bowling.js";
 import {
   celebration,
@@ -37,6 +44,7 @@ import {
   ArrowUp,
   ArrowDown,
   Clock3,
+  SkipForward,
   LogOut,
   BookOpen,
   Radio,
@@ -49,7 +57,8 @@ import { swatch } from "./fabric.js";
 import logo from "./brand.svg";
 import { world } from "./scene.js";
 
-import { audioScene, enable, volumes, sound, stopMusic } from "./audio.js";
+// prettier-ignore
+import { speak,stopVoice,audioScene, enable, volumes, sound, stopMusic } from "./audio.js";
 import {
   teams,
   teamOrder,
@@ -72,12 +81,13 @@ import {
   arrival,
   meter,
   shotScale,
+  bowledImpactMs,
   windowMs,
   clamp,
   start,
 } from "./game.js";
 import { network } from "./network.js";
-import { advance } from "./running.js";
+import { advance, byeProgress } from "./running.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   canvas = $("canvas");
@@ -102,6 +112,8 @@ let prefs = data("prefs", {
   name: "Nemesis",
   touch: matchMedia("(pointer:coarse)").matches,
 });
+prefs.language ??= "en";
+prefs.voice ??= true;
 let saved = data("match", null),
   sc,
   screen,
@@ -183,11 +195,12 @@ let studioIndex = pool.findIndex((p) => p.jersey === "KOHLI");
 function studio(mode = "front") {
   const card = pool[studioIndex],
     dada = card.jersey === "GANGULY",
-    celebrationKey = {
-      KOHLI: "salute",
-      DHONI: "dhoni",
-      GANGULY: "wave",
-    }[card.jersey] ?? bowlerCelebration(card);
+    celebrationKey =
+      {
+        KOHLI: "salute",
+        DHONI: "dhoni",
+        GANGULY: "wave",
+      }[card.jersey] ?? bowlerCelebration(card);
   const active = (id, v) => btn(id, v, null, mode === id ? "chosen" : "");
   shell(
     "studio",
@@ -226,9 +239,13 @@ function changePlayer(dir) {
 function home() {
   net.close();
   online = false;
+  matchSettings = false;
   room = g = null;
   side = 0;
   camera = "Auto";
+  commentary.reset();
+  lastCall = null;
+  stopVoice();
   lastSounds = {};
   const link = (id, label, i, cls = "") =>
     `<button data-do="${id}" class="link ${cls}">${icon(i)}<span>${label}</span>${icon(ChevronRight)}</button>`;
@@ -239,7 +256,7 @@ function home() {
  <h1>CRICKET <em>26</em></h1><div class="motto">It's not just a game.</div>
  <nav>${saved ? link("resume", "Resume match", Play, "strong") : ""}${link("solo", "Single player", UserRound, saved ? "" : "strong")}${link("multi", "Multiplayer", UsersRound)}
  <div class="row">${btn("settings", "Settings", Settings)}${btn("help", "How to play", BookOpen)}</div></nav></section>
- <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.15</span></footer>`,
+ <div class="showcase">${btn("studio", "Player studio", Camera)}</div><footer><span>${icon(MapPin)} BENGALURU &nbsp; / &nbsp; NIGHT SESSION</span><span class="end"><i></i> BA SPORTS CRICKET &nbsp; • &nbsp; V 1.18</span></footer>`,
     "home",
   );
 }
@@ -442,7 +459,26 @@ function begin(first) {
   g.introAt = now();
   launch();
 }
-let capturing = -1;
+let capturing = -1,
+  matchSettings = false;
+function openMatchSettings() {
+  if (screen !== "play" || !g) return;
+  held.clear();
+  matchSettings = true;
+  if (online) {
+    net.send({ k: "pause", paused: true });
+    settings();
+  } else pause();
+}
+function resumeMatch() {
+  matchSettings = false;
+  capturing = -1;
+  if (online) {
+    net.send({ k: "pause", paused: false });
+    hud();
+  } else if (g.paused) pause();
+  else hud();
+}
 const extraKeys = bindings(data("shortcut", []));
 function keyboard() {
   panel(
@@ -454,13 +490,41 @@ function keyboard() {
   );
 }
 function settings() {
+  const close = matchSettings ? "resumeMatch" : "home";
   panel(
     "settings",
     "Settings",
-    label(
-      "Player name",
-      `<input id="name" maxlength="18" value="${esc(prefs.name)}">`,
-    ) +
+    (matchSettings
+      ? label(
+          "Camera",
+          choose(
+            "matchCamera",
+            ["End on", ...views.slice(1)],
+            views.indexOf(camera),
+          ),
+        )
+      : label(
+          "Player name",
+          `<input id="name" maxlength="18" value="${esc(prefs.name)}">`,
+        )) +
+      label(
+        "Commentary",
+        choose(
+          "language",
+          ["Off", "English", "हिन्दी"],
+          ["", "en", "hi"].indexOf(prefs.language),
+        ),
+      ) +
+      (prefs.language
+        ? label(
+            "Voice commentary",
+            choose("voice", ["Off", "On"], Number(prefs.voice)),
+          )
+        : "") +
+      label(
+        "Auto replay",
+        choose("replays", ["Off", "On"], Number(prefs.replay !== false)),
+      ) +
       label(
         "Graphics",
         choose("quality", qualities, qualities.indexOf(prefs.quality)),
@@ -478,7 +542,15 @@ function settings() {
       (matchMedia("(pointer:fine), (any-pointer:fine)").matches
         ? btn("keyboard", "Shot shortcuts", Settings, "keySetup")
         : "") +
-      btn("home", "Done", Check, "cta"),
+      btn(
+        close,
+        matchSettings ? "Resume match" : "Done",
+        matchSettings ? Play : Check,
+        "cta",
+      ),
+    close,
+    matchSettings ? "MATCH PAUSED" : "BA SPORTS",
+    matchSettings ? "matchPrefs" : "",
   );
 }
 function help() {
@@ -486,16 +558,21 @@ function help() {
     "help",
     "How to play",
     `<article><h3>Batting</h3><p>Press Space or click the field to face a ball. Watch the blue ring for two seconds to see where the delivery will pitch. A full toss has no ring. After the run-up, swing once as the marker enters green. Yellow gives controlled contact. Red risks an edge. Outside the colours you miss.</p><p>Move with WASD. Aim with ← and →. Follow the gold arrow on the field map. Press X to loft, C for a ground shot or Z to defend. Space plays a drive. Use Shift + Space for power. Add optional keys under Settings on desktop.</p>
- <h3>Running</h3><p>After contact, press R to call runs. Press R again to finish the current run and stop. Hold Shift to sprint. Watch both runners and the return clock in the corner inset. Boundaries score automatically.</p>
+ <h3>Running</h3><p>After contact, press R to call runs. Press R again to finish the current run and stop. Hold Shift for quicker starts and turns. Both batters run at the chasing fielder’s pace. Watch both runners and the return clock in the corner inset. Boundaries score automatically.</p>
  <h3>Bowling</h3><p>Point at the pitch or use the arrow keys to place the yellow ring. W/S adjust speed. A bends pace deliveries left and D bends them right from the bowler’s view. The cyan guide shows the intended path before release error. Use Set field to change the field before each ball. Choose a variation. Press Space once to start the meter and again in green to release. In multiplayer the bowler starts each ball.</p>
- <h3>Match</h3><p>Reorder your five batters on the squad review screen. Each team has ${rules.wickets} wickets. The innings ends when the last wicket falls, the overs run out or the chasing team reaches its target. Six legal balls per over. Wides and no-balls add a run and repeat the ball. Highest total wins. V changes camera and Esc pauses. Solo progress saves locally between deliveries.</p><p>For touch, use landscape orientation. Tap the pitch to aim, then use the action buttons.</p></article>` +
+ <h3>Match</h3><p>Reorder your five batters on the squad review screen. Each team has ${rules.wickets} wickets. The innings ends when the last wicket falls, the overs run out or the chasing team reaches its target. Six legal balls per over. Wides and no-balls add a run and repeat the ball. Highest total wins. V changes camera and Esc pauses. The lime ring marks the fielder chasing the ball. Use the gear to change settings during play. Choose English or Hindi commentary and turn off Voice commentary for captions only. Fours, sixes and wickets get a slow-motion replay after the celebration. Skip it with Esc or Skip replay, or turn off Auto replay in Settings. Solo progress saves locally between deliveries.</p><p>For touch, use landscape orientation. Tap the pitch to aim, then use the action buttons.</p></article>` +
       btn("home", "Back to menu", ArrowLeft, "cta"),
   );
 }
 function launch() {
+  matchSettings = false;
+  skipRequested = -1;
   held.clear();
   shell("play", "", "game");
   shot = "normal";
+  commentary.reset();
+  lastCall = null;
+  stopVoice();
   lastSounds = {};
   checkpoint();
   hud();
@@ -612,7 +689,19 @@ function hud() {
     s = g.stats[g.on],
     n = g.stats[g.off],
     offline = online && room.online.includes(false);
+  if (matchSettings) {
+    if (g.paused && !offline && !["break", "over"].includes(p)) {
+      if (!["settings", "keyboard"].includes(screen)) settings();
+      return;
+    }
+    matchSettings = false;
+    capturing = -1;
+  }
+  const replaying = replayTime(g, now()) >= 0;
+  const skipped = !!(g.replay?.skipped & (1 << side));
   let key = [
+    replaying,
+    skipped,
     p,
     g.serial,
     g.paused,
@@ -691,7 +780,7 @@ function hud() {
  <label>Movement · A / D</label><input id="bend" type="range" min="-1" max="1" step=".01"><b id="curve"></b>${btn("placement", "Set field", Target, "setField")}</div>`;
   }
   if (t && ["flight", "meter", "ready"].includes(p))
-    ctrl += `<div class="shots">${["Drive", "Loft", "Ground", "Block", "Power"].map((v, i) => btn("shot:" + i, v, null, shots[i] === shot ? "chosen" : "")).join("")}</div>`;
+    ctrl += `<div class="shots">${shotNames.map((v, i) => btn("shot:" + i, shotLabel(i, extraKeys), null, shots[i] === shot ? "chosen" : "")).join("")}</div>`;
   let touching = prefs.touch;
   if (touching && t && ["ready", "meter", "flight"].includes(p))
     ctrl += `<div class="pad">${["↶", "↑", "↷", "←", "↓", "→"].map((v, i) => btn("move:" + i, v)).join("")}</div>`;
@@ -705,7 +794,12 @@ function hud() {
  ${btn("go", delivery + (active && !touching ? " &nbsp; <kbd>Space</kbd>" : ""), active ? Play : Clock3, active ? "strong" : "", !active)}</div>`;
   }
   let call = "";
-  if (p === "result") {
+  if (replaying) {
+    const event = a.out || (a.r === 6 ? "Six" : "Four");
+    call = skipped
+      ? `<div class="feedback">Waiting for opponent · Replay</div>`
+      : `<div class="replayBar"><div><b>REPLAY</b><span>${event.toUpperCase()} <em>${replayRate}×</em></span></div>${btn("skipReplay", "Skip replay", SkipForward)}<i><i id="replayProgress"></i></i></div>`;
+  } else if (p === "result") {
     let txt =
       celebration(g) === celebrations.MATCH_WIN_CELEBRATION
         ? (g.runs >= g.target ? t : !t)
@@ -734,9 +828,10 @@ function hud() {
   const team = teams[me.team];
   shell(
     "play",
-    `<div class="top"><div class="actions">${mini("camera", Camera, "Camera")}${audio()}${mini("pause", Pause, "Pause")}</div>
+    `<div class="top"><div class="actions">${replaying ? "" : mini("camera", Camera, "Camera")}${audio()}${btn("matchSettings", "Settings", Settings, "mini matchGear")}${mini("pause", Pause, "Pause")}</div>
     <div class="ticker">${team.code} v ${teams[field(g).team].code} · ${g.target ? "2ND" : "1ST"} INN &nbsp; CRR ${((g.runs * 6) / (g.balls || 1)).toFixed(2)} ${online ? " · " + net.ping + " MS" : ""}
     ${g.last.map((x) => "<i>" + x.label + "</i>").join("")}</div></div>
+    <div id="commentary" role="status" hidden></div>
     <div class="scores">
       <div class="names"><span>${name(st)} * <b>${s.r} (${s.b})</b></span><span>${name(off)} <b>${n.r} (${n.b})</b></span></div>
       <div class="total" style="--batColor:${team.color};--batTrim:${team.trim}"><b>${team.code}</b><strong>${g.runs}/${g.w}</strong></div>
@@ -817,6 +912,11 @@ addEventListener("keydown", (e) => {
     cmd("skipIntro");
     return;
   }
+  if (e.key === "Escape" && screen === "keyboard") return settings();
+  if (e.key === "Escape" && screen === "settings" && matchSettings)
+    return resumeMatch();
+  if (e.key === "Escape" && screen === "play" && $("#replayProgress"))
+    return cmd("skipReplay");
   if (screen === "studio" && e.key === "Escape") return home();
   if (e.key === "Escape" && ["play", "paused"].includes(screen)) {
     pause();
@@ -927,7 +1027,9 @@ main.onchange = (e) => {
   if (el.id === "studioTeam") {
     studioTeam = +el.value;
     studio(
-      ["back", "stance", "fullBody", "bowl", "bumrah", "pump"].includes(preview.mode)
+      ["back", "stance", "fullBody", "bowl", "bumrah", "pump"].includes(
+        preview.mode,
+      )
         ? preview.mode
         : "front",
     );
@@ -984,6 +1086,31 @@ function setChoice(id, i) {
   if (["overs", "day", "venue"].includes(id)) {
     opts[id] = id === "overs" ? overs[i] : i;
     screen === "multi" ? multi() : review();
+  }
+  if (id === "language" || id === "voice") {
+    prefs[id] = id === "voice" ? !!i : ["", "en", "hi"][i];
+    store("prefs", prefs);
+    const y = main.scrollTop;
+    settings();
+    main.scrollTop = y;
+    return;
+  }
+  if (id === "matchCamera" || id === "replays") {
+    if (id === "language" || id === "voice") {
+      prefs[id] = id === "voice" ? !!i : ["", "en", "hi"][i];
+      store("prefs", prefs);
+      const y = main.scrollTop;
+      settings();
+      main.scrollTop = y;
+      return;
+    }
+    if (id === "matchCamera") camera = views[i];
+    else {
+      prefs.replay = !!i;
+      store("prefs", prefs);
+    }
+    settings();
+    return;
   }
   if (["quality", "touch"].includes(id)) {
     prefs[id] = id === "quality" ? qualities[i] : !!i;
@@ -1060,6 +1187,9 @@ main.onclick = (e) => {
       settings();
     },
     skipIntro: () => cmd("skipIntro"),
+    skipReplay: () => cmd("skipReplay"),
+    matchSettings: openMatchSettings,
+    resumeMatch,
     placement: () => {
       held.clear();
       editField(g, (points) => cmd("field", { points }));
@@ -1123,7 +1253,22 @@ main.onclick = (e) => {
   acts[id]?.();
 };
 function animateHUD() {
-  const time = now() - g.at;
+  const clock = now(),
+    time = clock - g.at;
+  const call = commentary.read(g, clock, prefs.language);
+  const subtitle = $("#commentary");
+  if (subtitle) {
+    subtitle.hidden = !call;
+    if (call && subtitle.textContent !== call.text) {
+      subtitle.lang = call.lang;
+      subtitle.textContent = call.text;
+    }
+  }
+  if (call !== lastCall) {
+    if (call && prefs.voice && !prefs.mute) speak(call, prefs);
+    else if (g.phase !== "ready") stopVoice();
+    lastCall = call;
+  }
   $("#aimCone")?.setAttribute(
     "transform",
     "rotate(" + (g.aim * 180) / Math.PI + " 0 -6)",
@@ -1166,14 +1311,15 @@ function animateHUD() {
   if (inset) {
     let r = g.run
       ? { ...g.run }
-      : { count: 0, fraction: clamp(time / g.duration, 0, 1), active: true };
-    if (g.run) advance({ ...g, run: r }, time);
-    runOverlay(inset, r, g.duration - time);
+      : { count: 0, fraction: byeProgress(time), active: true };
+    const projected = { ...g, run: r };
+    if (g.run) advance(projected, time);
+    runOverlay(inset, r, projected.duration - time);
     if ($("#runs"))
       $("#runs").textContent =
         r.count +
         " runs · " +
-        Math.max(0, (g.duration - time) / 1000).toFixed(1) +
+        Math.max(0, (projected.duration - time) / 1000).toFixed(1) +
         "s left";
   }
   const once = (k, v, file) => {
@@ -1201,12 +1347,13 @@ function animateHUD() {
   }
   if (g.phase === "play") {
     if (g.res.hit) once("bat", "hit");
-    if (g.res.out === "Bowled") once("out", "stumps");
+    if (g.res.out === "Bowled" && time >= bowledImpactMs) once("out", "stumps");
     if (g.run?.request) once("run" + Math.floor(time / 170), "step");
   }
   if (g.phase === "result") {
     let a = g.res,
       event = celebration(g);
+    if (a.out === "Run out") once("out", "stumps");
     once(
       "call",
       resultCue(g) || (isSalute(g) ? "win" : a.extra ? "call" : "click"),
@@ -1214,6 +1361,7 @@ function animateHUD() {
     );
   }
 }
+let skipRequested = -1;
 function loop(time) {
   requestAnimationFrame(loop);
   if (document.hidden) return;
@@ -1230,17 +1378,44 @@ function loop(time) {
       hud();
       checkpoint();
     }
-    if (screen === "play") animateHUD();
+    if (screen === "play") {
+      if (g.phase === "result" && g.replay) {
+        const ms = replayTime(g, now());
+        if (
+          ms >= 0 &&
+          prefs.replay === false &&
+          skipRequested !== g.serial &&
+          !(g.replay.skipped & (1 << side))
+        ) {
+          skipRequested = g.serial;
+          cmd("skipReplay");
+        }
+        if (ms >= 0) {
+          hud();
+          const progress = $("#replayProgress");
+          if (progress)
+            progress.style.transform = "scaleX(" + ms / replayMs + ")";
+        }
+      }
+      animateHUD();
+    }
   }
   if (
     sc &&
     ["home", "play", "paused", "intro", "studio", "venue"].includes(screen)
   ) {
+    const game = ["play", "paused", "venue"].includes(screen) ? g : null;
+    const clock = g?.paused || now();
+    const ms = game ? replayTime(game, clock) : -1;
+    const replay =
+      ms >= 0 && !(game.replay.skipped & (1 << side))
+        ? replayFrame(game, ms)
+        : null;
     const marker = sc.draw(
-      time / 1000,
-      ["play", "paused", "venue"].includes(screen) ? g : null,
-      g?.paused || now(),
-      camera,
+      replay?.seconds ?? time / 1000,
+      replay?.view ?? game,
+      replay?.now ?? clock,
+      replay ? "Auto" : camera,
       side,
       {},
       preview,
@@ -1284,6 +1459,8 @@ function join(k) {
   );
 }
 function disconnected() {
+  matchSettings = false;
+  capturing = -1;
   if (!online) return;
   online = false;
   room = null;

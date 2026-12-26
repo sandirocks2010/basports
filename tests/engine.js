@@ -128,8 +128,8 @@ test("Strike rotation, wicket on over end and extras", () => {
 });
 test("Calling, stopping, sprinting and run out", () => {
   for (const [duration, sprint, r, out] of [
-    [1500, true, 1, ""],
-    [1500, false, 0, "Run out"],
+    [3130, true, 1, ""],
+    [3130, false, 0, "Run out"],
     [4000, false, 1, ""],
   ]) {
     const g = game();

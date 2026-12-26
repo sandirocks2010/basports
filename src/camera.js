@@ -143,3 +143,57 @@ export function pitchMarker(cam, g, side, now, width, height) {
     opacity: 1 - MathUtils.smoothstep(elapsed, 0, fade),
   };
 }
+
+// Cut directly between two world-space lenses. Neither changes the user's
+// selected gameplay camera or the ball simulation.
+export function highlightCamera(angle, ball, batter, g, aspect) {
+  const p = ball.position,
+    hand = batter.hand;
+  const portrait = Math.max(1, 0.94 / aspect);
+  if (angle === "rope" || angle === "catch") {
+    const end = V(...g.res.path.at(-1));
+    const radial = V(end.x, 0, end.z).normalize();
+    const tangent = V(-radial.z, 0, radial.x);
+    const focus = p.clone().lerp(end, angle === "rope" ? 0.13 : 0.07);
+    const offset =
+      angle === "rope"
+        ? V(0, Math.max(6, p.y * 0.3 + 5), 0)
+            .addScaledVector(radial, -6)
+            .addScaledVector(tangent, 9)
+        : V(0, 2.2, 0)
+            .addScaledVector(radial, -5)
+            .addScaledVector(tangent, 3.7);
+    return {
+      eye: focus.clone().addScaledVector(offset, Math.min(portrait, 1.4)),
+      focus,
+      fov: 40,
+    };
+  }
+  if (angle === "run") {
+    const focus = V(-0.45, 0.78, (g.res?.wicketEnd ?? 1) * 9.4);
+    const follow = p.clone().sub(focus);
+    // Follow the return, opening up to include the crease as the ball arrives.
+    const distance = Math.min(30, follow.length());
+    focus.lerp(p, Math.min(0.96, 0.42 + distance / 16));
+    const eye = focus
+      .clone()
+      .add(V(-1, 0.36, -0.23).multiplyScalar((7 + distance * 0.43) * portrait));
+    return { eye, focus, fov: 43 };
+  }
+  const bat = angle === "bat";
+  const focus = bat
+    ? V(g.x - 0.11 * hand, 1, 8.63 - g.z)
+    : V(g.x * 0.3, 0.8, 9.81 - g.z * 0.45);
+  const off = p.clone().sub(focus);
+  // Keep the lens close at impact and widen smoothly on approach and follow-through.
+  const range = Math.max(0, off.length() - 1.25);
+  focus.lerp(p, Math.min(0.87, 0.22 + range * 0.14));
+  const eye = focus
+    .clone()
+    .add(
+      V(hand, 0.21, bat ? -0.65 : -0.25).multiplyScalar(
+        ((bat ? 4.2 : 4.4) + Math.min(range * 1.1, 5)) * portrait,
+      ),
+    );
+  return { eye, focus, fov: 36 };
+}

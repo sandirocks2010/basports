@@ -17,7 +17,7 @@ import {
   runUpMs,
   arrival,
 } from "../src/game.js";
-import { advance, throwTimes } from "../src/running.js";
+import { advance, throwTimes, legMs } from "../src/running.js";
 import { binding, bindings } from "../src/match-ui.js";
 const match = (venue = 2) =>
   start({ overs: 20, level: 1, online: true, venue }, [squad(0), squad(2)], 0);
@@ -179,7 +179,7 @@ test("AI and human plans share a two second observation window and a stable pitc
   }
 });
 test("Only close, contested returns are eligible for direct hits", () => {
-  for (let duration of [1550, 1800])
+  for (let duration of [legMs() + 10, legMs() + 260])
     for (let distance of [16, 44])
       for (let active of [true, false]) {
         const g = {
@@ -198,9 +198,9 @@ test("Only close, contested returns are eligible for direct hits", () => {
         advance(g, time + 0.5);
         assert.equal(
           g.run.direct,
-          active && distance < 34 && duration === 1550,
+          active && distance < 34 && duration === legMs() + 10,
         );
-        advance(g, 1800);
+        advance(g, duration);
         assert.equal(g.run.count, +active);
       }
 });

@@ -4074,6 +4074,174 @@ var field = (g) => g.sides[1 - g.side];
 var striker = (g) => player(bat(g), g.on);
 var bowler = (g) => player(field(g), g.bw);
 
+// src/running.js
+function throwTimes(a, live) {
+  const grab = live ? clamp(a.pickup / (a.pickup + a.back), 0.16, 0.74) : 0.9;
+  return {
+    grab,
+    release: grab + (1 - grab) * clamp(0.47 / a.back, 0.21, 0.62)
+  };
+}
+var fieldSpeed = (rating) => rating == null ? 6 : 4.5 + 0.019 * rating;
+var cruiseMs = (speed = fieldSpeed()) => 1e3 * runLength / speed;
+var rampMs = (sprint) => sprint ? 90 : 350;
+var legMs = (speed, sprint = false) => cruiseMs(speed) + rampMs(sprint) / 2;
+function elapsedAt(fraction, pace, ramp) {
+  const distanceTime = fraction * pace;
+  return distanceTime < ramp / 2 ? Math.sqrt(2 * ramp * distanceTime) : distanceTime + ramp / 2;
+}
+function fractionAt(elapsed, pace, ramp) {
+  return (elapsed < ramp ? elapsed * elapsed / (2 * ramp) : elapsed - ramp / 2) / pace;
+}
+var runLength = 18.06;
+var creaseZ = 8.84;
+var batReach = 1.89;
+function tryDive(g, r, start2, until, pace, finish) {
+  const speed = runLength / pace;
+  const margin = finish - g.duration;
+  const reach = runLength / 2 - creaseZ + batReach;
+  if (margin < -100 || margin > reach / speed + 60) return;
+  const takeoff = Math.max(start2, finish - 5.2 / speed);
+  const distance2 = (finish - takeoff) * speed;
+  if (takeoff > until || distance2 < 2.5) return;
+  const groundAt = takeoff + Math.max(155, (distance2 - 1.8) / speed);
+  const crossAt = finish - reach / speed;
+  r.dive = {
+    leg: r.count,
+    takeoff,
+    groundAt,
+    safeAt: Math.max(groundAt, crossAt),
+    speed,
+    finish,
+    pace
+  };
+  r.request = false;
+}
+function move(g, r, t, thrown) {
+  let at = r.time;
+  while (r.active || r.request) {
+    r.active = true;
+    const pace = r.dive?.pace ?? cruiseMs(g.res.chaseSpeed);
+    const ramp = rampMs(r.sprint);
+    const elapsed = elapsedAt(r.fraction, pace, ramp);
+    const finish = at + (pace + ramp / 2 - elapsed);
+    if (thrown && !r.dive) tryDive(g, r, at, t, pace, finish);
+    if (finish > t + 1e-7) {
+      r.fraction = fractionAt(elapsed + (t - at), pace, ramp);
+      break;
+    }
+    r.count++;
+    r.fraction = 0;
+    at = finish;
+    if (!r.request || r.count >= r.limit || g.target && g.runs + g.res.total + r.count >= g.target) {
+      r.request = r.active = false;
+      break;
+    }
+  }
+  r.time = t;
+}
+function chooseReturn(g, r) {
+  const {
+    pursuit: p,
+    stop: [x, , z]
+  } = g.res;
+  const leg = legMs(p.speed, r.sprint);
+  const remaining = leg - elapsedAt(r.fraction, cruiseMs(p.speed), rampMs(r.sprint));
+  const keeper = p.role === "keeper";
+  const choices2 = [1, -1].map((end) => {
+    const distance2 = Math.hypot(x, z - end * 10.06);
+    const carry = keeper && end === 1 && distance2 <= 3.65;
+    const release = p.collect + (carry ? 0.165 : 0.44) * p.scale;
+    const arrive = p.collect + (carry ? 0.29 + Math.max(0, distance2 - 0.5) / p.speed : 0.44 + distance2 / 26) * p.scale;
+    const trip = arrive - p.collect;
+    const second = r.request && r.count + 1 < r.limit && trip > remaining + leg * 0.09 && !(g.target && g.runs + g.res.total + r.count + 1 >= g.target);
+    const margin = remaining + (second ? leg : 0) - trip;
+    return { end, carry, release, arrive, margin, distance: distance2 };
+  });
+  const best = choices2.filter((c) => c.arrive - p.collect <= remaining).sort((a, b) => a.arrive - b.arrive)[0] ?? choices2.sort((a, b) => b.margin - a.margin)[0];
+  if (r.active && best.margin > -100) {
+    return {
+      end: best.end,
+      kind: best.carry ? "carry" : "direct",
+      release: best.release,
+      arrive: best.arrive
+    };
+  }
+  if (keeper) r.request = false;
+  return {
+    end: 1,
+    kind: keeper ? "hold" : "return",
+    release: p.collect + 0.44 * p.scale,
+    arrive: g.duration
+  };
+}
+function advanceField(g, r, t) {
+  const p = g.res.pursuit;
+  if (!r.plan && t >= p.collect) {
+    move(g, r, p.collect, false);
+    r.plan = chooseReturn(g, r);
+    r.direct = r.plan.kind === "direct" || r.plan.kind === "carry";
+  }
+  if (r.plan) g.duration = r.plan.arrive;
+  const until = Math.min(t, g.duration);
+  if (r.plan && until >= r.plan.release && r.time < r.plan.release)
+    move(g, r, r.plan.release, false);
+  move(
+    g,
+    r,
+    until,
+    !!r.plan && until >= r.plan.release && r.plan.end === 1 && r.plan.kind !== "hold"
+  );
+}
+function advance(g, t) {
+  const r = g.run;
+  if (!r) return;
+  if (g.res?.pursuit?.collect) return advanceField(g, r, Math.max(r.time, t));
+  t = Math.max(r.time, Math.min(g.duration, t));
+  if (r.direct === void 0 && g.res?.stop && g.res.back > 0) {
+    const release = 90 + (g.duration - 90) * throwTimes(g.res, true).release;
+    if (t >= release) {
+      move(g, r, Math.max(r.time, release), false);
+      const [x, , z] = g.res.stop;
+      const left = legMs(g.res.chaseSpeed, r.sprint) - elapsedAt(r.fraction, cruiseMs(g.res.chaseSpeed), rampMs(r.sprint));
+      r.direct = !!r.active && Math.hypot(x, z - 10.06) < 34 && left > g.duration - release - 100;
+    }
+  }
+  move(g, r, t, r.direct !== void 0 && !!g.res?.stop && g.res.back > 0);
+}
+function runCommand(g, a, t) {
+  if (!g.run) return false;
+  advance(g, t);
+  if (g.run.dive || t >= g.duration || g.run.plan?.kind === "hold")
+    return false;
+  if (a.k === "run" && g.run.count < g.run.limit)
+    g.run.request = !g.run.request;
+  else if (a.k === "sprint") g.run.sprint = !!a.v;
+  else return false;
+  return true;
+}
+function finishRuns(g) {
+  const r = g.run;
+  if (!r) return;
+  advance(g, Infinity);
+  if (r.dive && r.count === r.dive.leg && r.dive.safeAt <= g.duration) {
+    r.count++;
+    r.active = r.request = false;
+    r.fraction = 0;
+  }
+  if (!r.dive && r.plan && r.active && r.fraction >= 0.5 + creaseZ / runLength) {
+    r.count++;
+    r.fraction = 0;
+    r.active = r.request = false;
+  }
+  g.res.r = r.count;
+  g.res.total += r.count;
+  if (r.active && r.fraction > 0.09 && r.plan?.kind !== "hold") {
+    g.res.out = "Run out";
+    g.res.wicketEnd = r.plan?.end ?? 1;
+  }
+}
+
 // src/physics.js
 function ballAt(d, z) {
   const t = (z + 9) / d.v, tb = (d.bounce + 9) / d.v, a = t - tb, u = t / tb;
@@ -4081,14 +4249,51 @@ function ballAt(d, z) {
   let y = a <= 0 ? 2.18 + d.vy * t - 4.905 * t * t : 0.04 + (9.81 * tb - d.vy) * d.e * a - 4.905 * a * a;
   return [x, Math.max(0.04, y), z];
 }
+function candidates(g) {
+  const team = field(g), ids = team.xi.filter((id) => id !== g.bw && id !== team.keeper);
+  function candidate(who, role, id, origin2, base) {
+    const rating = player(team, id).field;
+    return {
+      who,
+      role,
+      id,
+      origin: origin2,
+      speed: fieldSpeed(rating),
+      reaction: base + (100 - rating) * 2e-3
+    };
+  }
+  const spin = g.d?.spin ?? player(team, g.bw).style !== "Pace";
+  const behind = g.d?.v ? ballAt(g.d, 11.21)[0] : 0;
+  return [
+    ...g.fielders.map((pos, i) => candidate(i, "field", ids[i], pos, 0.165)),
+    candidate(-2, "bowler", g.bw, [0.79, 0, spin ? -7.78 : -7.26], 0.235),
+    candidate(
+      -3,
+      "keeper",
+      team.keeper,
+      [Math.max(-1.7, Math.min(1.7, behind)) * 0.83, 0, 11.92],
+      0.115
+    )
+  ];
+}
+var distance = (p, x, z) => Math.hypot(p.origin[0] - x, p.origin[2] - z);
+function arrivalAt(p, x, y, z) {
+  const d = distance(p, x, z);
+  if (d < 0.82 && y <= 1.9) return 0.015 + d * 0.012;
+  const travel = Math.max(0, d - (y < 0.5 ? 0.69 : 0.4)) / p.speed;
+  return p.reaction + (travel < 0.11 ? Math.sqrt(0.44 * travel) : travel + 0.11);
+}
 function chase(g, pos, speed, angle, lift, hit) {
-  const [sx, sy, sz] = pos, dt = 0.025, path = [pos], f = g.fielders, rad = venues[g.opts.venue][2];
-  let x = sx, y = sy, z = sz, vy = speed * Math.sin(lift), v = speed * Math.cos(lift), bounce = false, out = "", r = 0, who = -1, t = 0;
+  const dt = 0.025, path = [pos], defence = candidates(g), rad = venues[g.opts.venue][2];
+  let [x, y, z] = pos, vy = speed * Math.sin(lift), v = speed * Math.cos(lift);
+  let bounce = false, out = "", r = 0, t = 0, chosen = null, nearMiss = false;
+  const sx = Math.sin(angle), sz = -Math.cos(angle);
   for (let n = 1; n <= 360; n++) {
     t = n * dt;
+    const lastX = x, lastZ = z, lastY = y, wasGrounded = bounce, fall = (vy - 9.81 * dt) * dt;
     v *= Math.exp(-6e-3 * v * dt);
-    x += v * Math.sin(angle) * dt;
-    z -= v * Math.cos(angle) * dt;
+    x += v * sx * dt;
+    z += v * sz * dt;
     vy -= 9.81 * dt;
     y += vy * dt;
     if (y < 0.045) {
@@ -4098,48 +4303,70 @@ function chase(g, pos, speed, angle, lift, hit) {
       v *= vy > 0.5 ? 0.78 : 0.997;
     }
     if (bounce && y < 0.12) v = Math.max(0, v - 2.1 * dt);
-    if (n % 4 === 0) path.push([x, y, z]);
     if (Math.hypot(x, z) >= rad) {
-      r = bounce || !hit ? 4 : 6;
+      const dx = x - lastX, dz = z - lastZ, len2 = dx * dx + dz * dz, prod = lastX * dx + lastZ * dz;
+      const part = Math.min(
+        1,
+        Math.max(
+          0,
+          (Math.sqrt(
+            prod * prod + len2 * (rad * rad - lastX * lastX - lastZ * lastZ)
+          ) - prod) / len2
+        )
+      );
+      x = lastX + dx * part;
+      z = lastZ + dz * part;
+      t -= dt * (1 - part);
+      y = Math.max(0.045, lastY + fall * part);
+      r = wasGrounded || !hit || y <= 0.045 ? 4 : 6;
       break;
     }
-    for (let i = 0; i < f.length; i++) {
-      let reach = 0.88 + Math.max(0, t - 0.35) * (4.5 + player(
-        field(g),
-        field(g).xi.filter((k) => k !== g.bw && k !== field(g).keeper)[i]
-      ).field * 0.019);
-      if (y < 2.18 && Math.hypot(f[i][0] - x, f[i][2] - z) < reach) {
-        who = i;
+    if (y < 2.75) {
+      let best = Infinity;
+      for (const p of defence) {
+        const eta = arrivalAt(p, x, y, z);
+        if (eta < t + 0.07 && !bounce && y >= 2.16) nearMiss = true;
+        if (y >= 2.16 || eta > t || eta >= best) continue;
+        if (Math.hypot(x, z) > rad - 0.28) continue;
+        chosen = p;
+        best = eta;
+      }
+      if (chosen) {
         if (!bounce && hit && !g.free) out = "Caught";
         break;
       }
     }
-    if (who >= 0 || v < 0.1 && t > 3) break;
+    if (v < 0.1 && y < 0.12 && bounce) break;
+    if (n % 4 === 0) path.push([x, y, z]);
   }
-  path.push([x, y, z]);
-  if (who < 0 && !r) {
-    let dist = Infinity;
-    f.forEach(([fx, , fz], i) => {
-      let d = Math.hypot(fx - x, fz - z);
-      if (d < dist) {
-        who = i;
-        dist = d;
-      }
-    });
-    t = Math.max(t, dist / 6 + 0.3);
+  const travel = t;
+  if (!chosen) {
+    chosen = defence.reduce(
+      (a, b) => arrivalAt(a, x, y, z) <= arrivalAt(b, x, y, z) ? a : b
+    );
+    if (!r) t = Math.max(t, arrivalAt(chosen, x, y, z));
   }
-  const pickup = t, back = Math.hypot(x, z - 9) / 28 + 0.34;
-  if (!r && !out) {
-    for (let j = 1; j <= 14; j++) {
-      let u = j / 14;
-      path.push([
-        x * (1 - u) + 0.21 * u,
-        y * (1 - u) + 0.99 * u + 3 * u * (1 - u),
-        z + (11.21 - z) * u
-      ]);
-    }
-  }
-  return { r, out, path, who, pickup, back, stop: [x, y, z] };
+  const stop = [x, y, z];
+  path.push(stop);
+  const keeper = chosen.role === "keeper", d = Math.hypot(x, z - 10.06);
+  const back = keeper && d <= 3.65 ? 0.29 + Math.max(0, d - 0.5) / chosen.speed : 0.44 + Math.hypot(x, z - (keeper ? 10.06 : 11.21)) / 26;
+  const pursuit = {
+    ...chosen,
+    travel,
+    rope: r ? rad : 0,
+    nearMiss: nearMiss && arrivalAt(chosen, x, y, z) < t + 0.2
+  };
+  return {
+    r,
+    out,
+    path,
+    who: chosen.who,
+    pickup: t,
+    back,
+    chaseSpeed: chosen.speed,
+    stop,
+    pursuit
+  };
 }
 
 // src/batting.js
@@ -4150,11 +4377,20 @@ function windowMs(g) {
   return (177 - 55 * g.balls / (g.opts.overs * 6)) * (0.86 + striker(g).timing / 550) * (!g.opts.online && g.side === 1 ? 1 : g.opts.level === 0 ? 1.38 : g.opts.level === 2 ? 0.8 : 1);
 }
 var shotScale = (k) => k === "block" ? 1.34 : k === "power" ? 0.87 : 1;
+var playSpeed = 0.65;
+var bowledImpactMs = 190;
+function lineCall(g, pos, end) {
+  const nb = g.d.ty === "Full toss" && pos[1] > 1.04 || pos[1] > 1.96;
+  return {
+    nb,
+    wide: !nb && Math.abs(end[0]) > 1.02 && Math.abs(pos[0] - g.x) > 0.78
+  };
+}
 function resolve(g, now) {
   const d = g.d, p = striker(g), pos = ballAt(d, 8.45 - g.z), end = ballAt(d, 10.06), [x, y] = pos;
-  let diff = (g.shot?.time ?? -5e3) - arrival(g), q = Math.abs(diff) / (windowMs(g) * shotScale(g.shot?.type)), dx = Math.abs(x - g.x), k = g.shot?.type, wide = Math.abs(end[0]) > 1.02 && dx > 0.78, nb = d.ty === "Full toss" && y > 1.04 || y > 1.96;
+  let diff = (g.shot?.time ?? -5e3) - arrival(g), q = Math.abs(diff) / (windowMs(g) * shotScale(g.shot?.type)), dx = Math.abs(x - g.x), k = g.shot?.type, { wide, nb } = lineCall(g, pos, end);
   const hit = k && q < 1 && dx < 0.8 && y < 1.96;
-  let result = { r: 0, out: "", path: [pos, end, ballAt(d, 12.8)], who: -1 }, timing = !k ? "Missed" : q < 0.32 ? "Perfect" : q < 0.65 ? "Good" : diff < 0 ? "Early" : "Late", shot = "";
+  let result = { r: 0, out: "", path: [pos, end, ballAt(d, 12.8)], who: -1 }, timing = !k ? g.leaveWide && wide ? "Left alone" : "Missed" : q < 0.32 ? "Perfect" : q < 0.65 ? "Good" : diff < 0 ? "Early" : "Late", shot = "";
   if (hit) {
     wide = false;
     let quality = clamp(
@@ -4206,11 +4442,17 @@ function resolve(g, now) {
   g.at = now;
   const live = !!hit && !result.out && !result.r && !(g.target && g.runs + total >= g.target);
   const travel = (result.pickup || 0.4) + (live ? result.back : 0);
-  g.duration = hit ? Math.max(live ? 1470 : 920, Math.min(5200, travel * 680)) + 90 : result.r ? 1440 : 540;
+  g.duration = hit ? Math.max(live ? 1470 : 920, Math.min(5200, travel * 680)) / playSpeed + 90 : result.out === "Bowled" ? bowledImpactMs + 920 : result.r ? legMs() : 540;
+  if (result.pursuit) {
+    const pursuit = g.res.pursuit;
+    pursuit.scale = (g.duration - 90) / travel;
+    pursuit.collect = 90 + result.pickup * pursuit.scale;
+  }
   if (live) {
     const auto = !g.opts.online && g.side === 1;
-    const possible = clamp(Math.floor((g.duration - 140) / 1540), 0, 3);
-    const risk = auto && possible < 3 && (possible + 1) * 1540 - g.duration < 240 && Math.random() < 0.4;
+    const runTime = legMs(result.chaseSpeed);
+    const possible = clamp(Math.floor((g.duration - 140) / runTime), 0, 3);
+    const risk = auto && possible < 3 && (possible + 1) * runTime - g.duration < 240 && Math.random() < 0.4;
     g.run = {
       count: 0,
       fraction: 0,
@@ -4306,7 +4548,12 @@ function aiDelivery(g, now) {
   deliver(g, now, rand() * (0.23 - 0.02 * b - 0.027 * g.opts.level));
 }
 function aiShot(g) {
-  const c = ballAt(g.d, 8.45), level = g.opts.level, b = g.balls % 6;
+  const c = ballAt(g.d, 8.45 - g.z);
+  if (lineCall(g, c, ballAt(g.d, 10.06)).wide) {
+    g.leaveWide = true;
+    return;
+  }
+  const level = g.opts.level, b = g.balls % 6;
   let risk = (g.target ? (g.target - g.runs) / (g.opts.overs * 6 - g.balls) : 1.46) + 0.09 * level - 0.065 * b;
   let err = (82 + b * 15 + Math.abs(g.d.turn) * 60 + Math.abs(g.d.pace - (g.oldPace || g.d.pace)) * 0.9) * (1.72 - level * 0.45);
   g.x = clamp(c[0] * 0.7 + rand() * 0.18, -0.69, 0.69);
@@ -4391,59 +4638,25 @@ function placedField(g) {
   return fieldError(g, mirrored) ? preset(g, "Balanced") : mirrored;
 }
 
-// src/running.js
-function throwTimes(a, live) {
-  const grab = live ? clamp(a.pickup / (a.pickup + a.back), 0.16, 0.74) : 0.9;
-  return {
-    grab,
-    release: grab + (1 - grab) * clamp(0.47 / a.back, 0.21, 0.62)
-  };
+// src/replay.js
+var replayMs = 3600;
+var replayRate = 0.4;
+function recordRun(g) {
+  const log = g.runLog ??= [];
+  if (log.at(-1)?.time === g.run.time) log.pop();
+  log.push({ ...g.run });
+  const cutoff = g.duration - replayMs * replayRate;
+  while (log.length > 1 && log[1].time <= cutoff) log.shift();
+  if (log.length > 96) log.shift();
 }
-function advance(g, t) {
-  const r = g.run;
-  if (!r) return;
-  t = Math.max(r.time, Math.min(g.duration, t));
-  if (r.direct === void 0 && g.res?.stop && g.res.back > 0) {
-    const release = 90 + (g.duration - 90) * throwTimes(g.res, true).release;
-    if (t >= release) {
-      r.direct = false;
-      advance(g, release);
-      const [x, , z] = g.res.stop;
-      const left = (1 - r.fraction) * (r.sprint ? 1220 : 1540);
-      r.direct = r.active && Math.hypot(x, z - 10.06) < 34 && left > g.duration - release - 100;
-    }
-  }
-  if (r.active || r.request) {
-    r.active = true;
-    r.fraction += (t - r.time) / (r.sprint ? 1220 : 1540);
-    while (r.fraction >= 1) {
-      r.count++;
-      r.fraction--;
-      if (!r.request || r.count >= r.limit || g.target && g.runs + g.res.total + r.count >= g.target) {
-        r.request = r.active = false;
-        r.fraction = 0;
-        break;
-      }
-    }
-  }
-  r.time = t;
+function captureReplay(g) {
+  const a = g.res;
+  if (!(a.out || a.hit && (a.r === 4 || a.r === 6)) || !g.d?.v || !a.path?.length || !g.duration || !Number.isFinite(g.contactAt))
+    return null;
+  return { skipped: 0, runs: g.runs, extra: a.total - a.r };
 }
-function runCommand(g, a, t) {
-  if (!g.run) return false;
-  advance(g, t);
-  if (a.k === "run" && g.run.count < g.run.limit)
-    g.run.request = !g.run.request;
-  else if (a.k === "sprint") g.run.sprint = !!a.v;
-  else return false;
-  return true;
-}
-function finishRuns(g) {
-  const r = g.run;
-  if (!r) return;
-  advance(g, g.duration);
-  g.res.r = r.count;
-  g.res.total += r.count;
-  if (r.active && r.fraction > 0.09) g.res.out = "Run out";
+function replayDelay(g) {
+  return g.replay && g.replay.skipped !== 3 ? replayMs : 0;
 }
 
 // src/game.js
@@ -4514,8 +4727,11 @@ function ready(g, manual = false) {
     pace: bowler(g).style === "Pace" ? 134 : 86,
     type: types(bowler(g))[0],
     shot: null,
+    leaveWide: false,
     bend: 0,
     run: null,
+    runLog: null,
+    replay: null,
     d: null,
     res: null,
     at: 0,
@@ -4530,7 +4746,19 @@ function action(g, a, now, side = 0) {
     delete g.introAt;
     return true;
   }
-  if (batting && phase === "play") return runCommand(g, a, now - g.at);
+  if (phase === "result" && a.k === "skipReplay" && g.replay) {
+    const flag = g.opts.online ? 1 << side : 3;
+    if (g.replay.skipped & flag) return false;
+    g.replay.skipped |= flag;
+    return true;
+  }
+  if (batting && phase === "play") {
+    if (!g.run || !["run", "sprint"].includes(a.k)) return false;
+    if (!g.runLog) recordRun(g);
+    const changed = runCommand(g, a, now - g.at);
+    if (changed) recordRun(g);
+    return changed;
+  }
   if (a.k === "next" && phase === "break") {
     g.side = 1 - g.side;
     innings(g);
@@ -4599,7 +4827,10 @@ function action(g, a, now, side = 0) {
   return false;
 }
 function settle(g, now) {
+  if (g.run && !g.runLog) recordRun(g);
   finishRuns(g);
+  g.replay = captureReplay(g);
+  if (g.res.out !== "Run out") g.runLog = null;
   let a = g.res, b = g.stats[g.on], f = g.fig[g.bw];
   g.oldPace = g.d.pace;
   g.runs += a.total;
@@ -4614,7 +4845,7 @@ function settle(g, now) {
   } else if (a.extra === "No ball") g.free = true;
   if (a.out) {
     g.w++;
-    const offOut = a.out === "Run out" && a.r % 2 === 0;
+    const offOut = a.out === "Run out" && a.r % 2 === 0 !== (a.wicketEnd === -1);
     g.stats[offOut ? g.off : g.on].out = a.out;
     if (a.out !== "Run out") f.w++;
     if (g.w < rules.wickets) g[offOut ? "off" : "on"] = bat(g).xi[g.w + 1];
@@ -4639,7 +4870,7 @@ function tick(g, now) {
   if (g.paused) return false;
   let t = now - g.at;
   if (g.phase === "flight") {
-    if (!g.opts.online && g.side === 1 && !g.shot && t > 0) {
+    if (!g.opts.online && g.side === 1 && !g.shot && !g.leaveWide && t > 0) {
       aiShot(g);
       return true;
     }
@@ -4648,11 +4879,17 @@ function tick(g, now) {
       return true;
     }
   }
+  if (g.phase === "play" && g.run && !g.run.plan && t >= g.res.pursuit?.collect) {
+    if (!g.runLog) recordRun(g);
+    advance(g, g.res.pursuit.collect);
+    recordRun(g);
+    if (t <= g.duration) return true;
+  }
   if (g.phase === "play" && t > g.duration) {
     settle(g, now);
     return true;
   }
-  if (g.phase === "result" && t > (g.res.out || g.res.r === 4 || g.res.r === 6 || isDhoni(g) || isJerseyWave(g) || isSalute(g) ? celebrationMs : g.target && (g.runs >= g.target || g.w >= rules.wickets || g.balls >= g.opts.overs * 6) ? 2350 : 1100)) {
+  if (g.phase === "result" && t > (g.res.out || g.res.r === 4 || g.res.r === 6 || isDhoni(g) || isJerseyWave(g) || isSalute(g) ? celebrationMs + replayDelay(g) : g.target && (g.runs >= g.target || g.w >= rules.wickets || g.balls >= g.opts.overs * 6) ? 2350 : 1100)) {
     if (g.w >= rules.wickets || g.balls >= g.opts.overs * 6 || g.target && g.runs >= g.target) {
       if (!g.target) {
         g.first = {
@@ -4840,8 +5077,10 @@ function connect(s) {
         r.g.introAt = Date.now();
         stage(r, "match", 0);
       } else if (r.g && r.seats.every((p) => p?.ws)) {
-        if (a.k === "pause") pause(r.g, now);
-        else if (a.serial !== r.g.serial || !action(r.g, a, now - lag, i))
+        if (a.k === "pause") {
+          if (typeof a.paused !== "boolean" || a.paused !== !!r.g.paused)
+            pause(r.g, now);
+        } else if (a.serial !== r.g.serial || !action(r.g, a, now - lag, i))
           return;
       } else return;
       if (r.ready.every(Boolean)) next(r);

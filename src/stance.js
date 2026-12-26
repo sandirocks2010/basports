@@ -221,7 +221,13 @@ export function guard(p, t, g, dt, at, point, shuffle = null) {
     : play
       ? ease((dt + clamp((g.contactAt ?? 0) - g.shot.time, 0, 92)) / 88)
       : ease((dt - at + 190) / 190) * ease((dt - g.shot.time) / 88);
-  const step = play ? 1 : flight ? ease((dt - at + 350) / 330) : 0;
+  const step = g.leaveWide
+    ? 0
+    : play
+      ? 1
+      : flight
+        ? ease((dt - at + 350) / 330)
+        : 0;
   const finish = play && g.shot ? ease((dt - 88) / 375) : 0;
   const contact = point ? p.root.worldToLocal(V(...point)) : null;
   const settle = Math.sin(3.55 * t) * (flight ? 1 - ease((dt + 940) / 540) : 1);
